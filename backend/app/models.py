@@ -1,0 +1,190 @@
+from datetime import date, datetime
+import uuid
+
+from sqlalchemy import Float, Integer, String, Text, ForeignKey, DateTime, Date, JSON
+from sqlalchemy.dialects.postgresql import UUID as pgUUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import func
+
+from app.database import Base
+
+
+class Rubro(Base):
+    __tablename__ = "rubro"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    codigo: Mapped[str] = mapped_column(String(50))
+    nombre: Mapped[str] = mapped_column(String(255))
+    orden: Mapped[int] = mapped_column(Integer)
+    porcentaje_referencia: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    items: Mapped[list["ItemPresupuesto"]] = relationship("ItemPresupuesto", back_populates="rubro")
+
+
+class ItemPresupuesto(Base):
+    __tablename__ = "item_presupuesto"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    rubro_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rubro.id"), index=True)
+    codigo: Mapped[str] = mapped_column(String(50))
+    descripcion: Mapped[str] = mapped_column(Text)
+    unidad: Mapped[str] = mapped_column(String(50))
+    costo_unitario_referencia: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fecha_precio: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sistema_constructivo: Mapped[str] = mapped_column(String(100), default="mamposteria")
+
+    rubro: Mapped["Rubro"] = relationship("Rubro", back_populates="items")
+    insumos: Mapped[list["InsumoItem"]] = relationship("InsumoItem", back_populates="item")
+    componentes: Mapped[list["Componente"]] = relationship("Componente", back_populates="item")
+
+
+class InsumoItem(Base):
+    __tablename__ = "insumo_item"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("item_presupuesto.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(50))  # material, mano_de_obra, equipo
+    descripcion: Mapped[str] = mapped_column(Text)
+    unidad: Mapped[str] = mapped_column(String(50))
+    rendimiento: Mapped[float] = mapped_column(Float)
+    precio_unitario: Mapped[float] = mapped_column(Float)
+
+    item: Mapped["ItemPresupuesto"] = relationship("ItemPresupuesto", back_populates="insumos")
+    componentes_material: Mapped[list["ComponenteMaterial"]] = relationship("ComponenteMaterial", back_populates="insumo")
+
+
+class ManoDeObra(Base):
+    __tablename__ = "mano_de_obra"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    categoria: Mapped[str] = mapped_column(String(100))
+    precio_hora: Mapped[float] = mapped_column(Float)
+    fecha_actualizacion: Mapped[date | None] = mapped_column(Date, nullable=True, server_default=func.current_date())
+
+
+class Usuario(Base):
+    __tablename__ = "usuario"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    nombre: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    proyectos: Mapped[list["Proyecto"]] = relationship("Proyecto", back_populates="usuario")
+
+
+class Proyecto(Base):
+    __tablename__ = "proyecto"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(255))
+    ubicacion: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    estado: Mapped[str] = mapped_column(String(50), default="activo")
+    share_token: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    usuario: Mapped["Usuario"] = relationship("Usuario", back_populates="proyectos")
+    factor_k: Mapped["FactorKProyecto"] = relationship("FactorKProyecto", back_populates="proyecto", uselist=False)
+    construcciones: Mapped[list["Construccion"]] = relationship("Construccion", back_populates="proyecto")
+    exportaciones: Mapped[list["Exportacion"]] = relationship("Exportacion", back_populates="proyecto")
+    advertencias: Mapped[list["Advertencia"]] = relationship("Advertencia", back_populates="proyecto")
+
+class FactorKProyecto(Base):
+    __tablename__ = "factor_k_proyecto"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    proyecto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proyecto.id"), unique=True, index=True)
+    gastos_generales_pct: Mapped[float] = mapped_column(Float, default=0.13)
+    beneficio_pct: Mapped[float] = mapped_column(Float, default=0.10)
+    gastos_financieros_pct: Mapped[float] = mapped_column(Float, default=0.03)
+    gastos_impositivos_pct: Mapped[float] = mapped_column(Float, default=0.21)
+    factor_k_calculado: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="factor_k")
+
+
+class Construccion(Base):
+    __tablename__ = "construccion"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    proyecto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proyecto.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(255))
+    tipo: Mapped[str] = mapped_column(String(100)) # vivienda, garaje, quincho, etc.
+
+    proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="construcciones")
+    componentes: Mapped[list["Componente"]] = relationship("Componente", back_populates="construccion")
+    componentes_automaticos: Mapped[list["ComponenteAutomatico"]] = relationship("ComponenteAutomatico", back_populates="construccion")
+
+
+class Componente(Base):
+    __tablename__ = "componente"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    construccion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("construccion.id"), index=True)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("item_presupuesto.id"), index=True, nullable=True)
+    tipo: Mapped[str] = mapped_column(String(100))
+    sistema_constructivo: Mapped[str] = mapped_column(String(100), default="mamposteria")
+    ancho: Mapped[float | None] = mapped_column(Float, nullable=True)
+    largo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    alto: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_calculado: Mapped[float | None] = mapped_column(Float, nullable=True)
+    posicion_canvas: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    construccion: Mapped["Construccion"] = relationship("Construccion", back_populates="componentes")
+    item: Mapped["ItemPresupuesto"] = relationship("ItemPresupuesto", back_populates="componentes")
+    materiales: Mapped[list["ComponenteMaterial"]] = relationship("ComponenteMaterial", back_populates="componente")
+
+
+class ComponenteAutomatico(Base):
+    __tablename__ = "componente_automatico"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    construccion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("construccion.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(100)) # columna, viga, cimiento
+    cantidad: Mapped[float] = mapped_column(Float, default=1.0)
+    dimensiones: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+    construccion: Mapped["Construccion"] = relationship("Construccion", back_populates="componentes_automaticos")
+
+
+class ComponenteMaterial(Base):
+    __tablename__ = "componente_material"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    componente_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("componente.id"), index=True)
+    insumo_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insumo_item.id"), index=True)
+    cantidad_calculada: Mapped[float] = mapped_column(Float)
+    precio_snapshot: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    componente: Mapped["Componente"] = relationship("Componente", back_populates="materiales")
+    insumo: Mapped["InsumoItem"] = relationship("InsumoItem", back_populates="componentes_material")
+
+
+class Exportacion(Base):
+    __tablename__ = "exportacion"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    proyecto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proyecto.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(50)) # pdf, excel
+    precios_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    factor_k_snapshot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="exportaciones")
+
+
+class Advertencia(Base):
+    __tablename__ = "advertencia"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    proyecto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proyecto.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(100)) # imprevistos, vano_largo, fuera_de_rango
+    mensaje: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="advertencias")

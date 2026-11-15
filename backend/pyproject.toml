@@ -1,0 +1,27 @@
+[project]
+name = "tesina-backend"
+version = "0.1.0"
+description = "API de cómputos métricos y presupuestos de construcción"
+authors = [
+    {name = "Tesina"}
+]
+requires-python = "^3.11"
+dependencies = [
+    "fastapi[standard] (>=0.135.3,<0.136.0)",
+    "sqlalchemy (>=2.0.49,<3.0.0)",
+    "pydantic-settings (>=2.13.1,<3.0.0)",
+    "passlib[bcrypt] (>=1.7.4,<2.0.0)",
+    "python-jose[cryptography] (>=3.5.0,<4.0.0)",
+    "python-dotenv (>=1.2.2,<2.0.0)",
+    "email-validator (>=2.3.0,<3.0.0)",
+    "psycopg[binary] (>=3.3.3,<4.0.0)",
+    "bcrypt (==4.0.1)",
+    "pandas (>=3.0.2,<4.0.0)",
+    "openpyxl (>=3.1.5,<4.0.0)",
+    "xlrd (>=2.0.2,<3.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
