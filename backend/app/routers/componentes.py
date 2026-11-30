@@ -1,15 +1,19 @@
-"""Router de Componentes: CRUD dentro de una construcción."""
+"""CRUD de componentes con cálculo geométrico y recálculo del Factor K."""
+
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.componente import Componente
-from app.models.construccion import Construccion
-from app.models.proyecto import Proyecto
-from app.models.usuario import Usuario
+from app.models import Componente, Construccion, Proyecto, Usuario
 from app.routers.deps import get_current_user
-from app.schemas.componente import ComponenteCreate, ComponenteResponse, ComponenteUpdate
+from app.schemas.componente import (
+    ComponenteCreate,
+    ComponenteResponse,
+    ComponenteUpdate,
+)
+from app.services.factor_k_calculator import FactorKCalculatorService
 
 router = APIRouter(
     prefix="/api/proyectos/{proyecto_id}/construcciones/{construccion_id}/componentes",
@@ -17,22 +21,16 @@ router = APIRouter(
 )
 
 
-# ── Helpers ────────────────────────────────────────────────────────
 def _validate_ownership(
-    proyecto_id: int, construccion_id: int, user: Usuario, db: Session
-) -> Construccion:
-    """Valida que el proyecto y la construcción pertenezcan al usuario."""
+    proyecto_id: uuid.UUID, construccion_id: uuid.UUID, user: Usuario, db: Session
+) -> tuple[Proyecto, Construccion]:
     proyecto = (
         db.query(Proyecto)
         .filter(Proyecto.id == proyecto_id, Proyecto.usuario_id == user.id)
         .first()
     )
-    if not proyecto:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Proyecto no encontrado",
-        )
-
+    if proyecto is None:
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
     construccion = (
         db.query(Construccion)
         .filter(
@@ -41,18 +39,14 @@ def _validate_ownership(
         )
         .first()
     )
-    if not construccion:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Construcción no encontrada",
-        )
-    return construccion
+    if construccion is None:
+        raise HTTPException(status_code=404, detail="Construcción no encontrada")
+    return proyecto, construccion
 
 
-def _get_componente_or_404(
-    componente_id: int, construccion_id: int, db: Session
+def _get_componente(
+    componente_id: uuid.UUID, construccion_id: uuid.UUID, db: Session
 ) -> Componente:
-    """Busca un componente dentro de la construcción."""
     componente = (
         db.query(Componente)
         .filter(
@@ -61,58 +55,64 @@ def _get_componente_or_404(
         )
         .first()
     )
-    if not componente:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Componente no encontrado",
-        )
+    if componente is None:
+        raise HTTPException(status_code=404, detail="Componente no encontrado")
     return componente
 
 
-# ── Endpoints ──────────────────────────────────────────────────────
-@router.post(
-    "",
-    response_model=ComponenteResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Crear componente",
-)
+def _calcular_magnitud(
+    tipo: str, ancho: float | None, largo: float | None, alto: float | None
+) -> float | None:
+    if tipo in {"pared", "abertura"} and largo is not None and alto is not None:
+        return round(largo * alto, 3)
+    if tipo in {"piso", "losa", "contrapiso", "techo"} and ancho is not None and largo is not None:
+        return round(ancho * largo, 3)
+    if ancho is not None and largo is not None and alto is not None:
+        return round(ancho * largo * alto, 3)
+    if largo is not None and ancho is None and alto is None:
+        return round(largo, 3)
+    return None
+
+
+@router.post("", response_model=ComponenteResponse, status_code=status.HTTP_201_CREATED)
 def create_componente(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
     data: ComponenteCreate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Agrega un componente a la construcción (pared, piso, abertura…)."""
-    _validate_ownership(proyecto_id, construccion_id, user, db)
-
+    proyecto, construccion = _validate_ownership(
+        proyecto_id, construccion_id, user, db
+    )
     componente = Componente(
-        construccion_id=construccion_id,
+        construccion=construccion,
         item_id=data.item_id,
         tipo=data.tipo,
+        sistema_constructivo=data.sistema_constructivo,
         ancho=data.ancho,
         largo=data.largo,
         alto=data.alto,
+        total_calculado=_calcular_magnitud(
+            data.tipo, data.ancho, data.largo, data.alto
+        ),
         posicion_canvas=data.posicion_canvas,
     )
     db.add(componente)
+    db.flush()
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
     db.refresh(componente)
     return componente
 
 
-@router.get(
-    "",
-    response_model=list[ComponenteResponse],
-    summary="Listar componentes",
-)
+@router.get("", response_model=list[ComponenteResponse])
 def list_componentes(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Retorna los componentes de la construcción."""
     _validate_ownership(proyecto_id, construccion_id, user, db)
     return (
         db.query(Componente)
@@ -121,46 +121,43 @@ def list_componentes(
     )
 
 
-@router.put(
-    "/{componente_id}",
-    response_model=ComponenteResponse,
-    summary="Editar componente",
-)
+@router.put("/{componente_id}", response_model=ComponenteResponse)
 def update_componente(
-    proyecto_id: int,
-    construccion_id: int,
-    componente_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
+    componente_id: uuid.UUID,
     data: ComponenteUpdate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Actualiza un componente existente."""
-    _validate_ownership(proyecto_id, construccion_id, user, db)
-    componente = _get_componente_or_404(componente_id, construccion_id, db)
-
-    update_data = data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
+    proyecto, _ = _validate_ownership(proyecto_id, construccion_id, user, db)
+    componente = _get_componente(componente_id, construccion_id, db)
+    for field, value in data.model_dump(exclude_unset=True).items():
         setattr(componente, field, value)
-
+    componente.total_calculado = _calcular_magnitud(
+        componente.tipo, componente.ancho, componente.largo, componente.alto
+    )
+    db.flush()
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
     db.refresh(componente)
     return componente
 
 
-@router.delete(
-    "/{componente_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Eliminar componente",
-)
+@router.delete("/{componente_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_componente(
-    proyecto_id: int,
-    construccion_id: int,
-    componente_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
+    componente_id: uuid.UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Elimina un componente y sus materiales asociados en cascada."""
-    _validate_ownership(proyecto_id, construccion_id, user, db)
-    componente = _get_componente_or_404(componente_id, construccion_id, db)
+    proyecto, construccion = _validate_ownership(
+        proyecto_id, construccion_id, user, db
+    )
+    componente = _get_componente(componente_id, construccion_id, db)
     db.delete(componente)
+    db.flush()
+    db.expire(construccion, ["componentes"])
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()

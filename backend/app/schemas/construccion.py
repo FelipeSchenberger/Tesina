@@ -1,30 +1,24 @@
 """Schemas Pydantic para Construcción."""
 
+import uuid
+
 from pydantic import BaseModel
 
 
-# ── Request ────────────────────────────────────────────────────────
 class ConstruccionCreate(BaseModel):
-    """Datos requeridos para crear una construcción."""
-
     nombre: str
-    tipo: str | None = None
+    tipo: str = "vivienda"
 
 
 class ConstruccionUpdate(BaseModel):
-    """Datos editables de una construcción."""
-
     nombre: str | None = None
     tipo: str | None = None
 
 
-# ── Response ───────────────────────────────────────────────────────
 class ConstruccionResponse(BaseModel):
-    """Datos completos de una construcción."""
-
-    id: int
-    proyecto_id: int
+    id: uuid.UUID
+    proyecto_id: uuid.UUID
     nombre: str
-    tipo: str | None
+    tipo: str
 
     model_config = {"from_attributes": True}

@@ -1,18 +1,19 @@
-"""Router de Construcciones: CRUD dentro de un proyecto."""
+"""CRUD de construcciones y actualización del Factor K del proyecto."""
+
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.construccion import Construccion
-from app.models.proyecto import Proyecto
-from app.models.usuario import Usuario
+from app.models import Construccion, Proyecto, Usuario
 from app.routers.deps import get_current_user
 from app.schemas.construccion import (
     ConstruccionCreate,
     ConstruccionResponse,
     ConstruccionUpdate,
 )
+from app.services.factor_k_calculator import FactorKCalculatorService
 
 router = APIRouter(
     prefix="/api/proyectos/{proyecto_id}/construcciones",
@@ -20,28 +21,20 @@ router = APIRouter(
 )
 
 
-# ── Helpers ────────────────────────────────────────────────────────
-def _get_proyecto_del_usuario(
-    proyecto_id: int, user: Usuario, db: Session
-) -> Proyecto:
-    """Verifica que el proyecto exista y pertenezca al usuario."""
+def _get_proyecto(proyecto_id: uuid.UUID, user: Usuario, db: Session) -> Proyecto:
     proyecto = (
         db.query(Proyecto)
         .filter(Proyecto.id == proyecto_id, Proyecto.usuario_id == user.id)
         .first()
     )
-    if not proyecto:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Proyecto no encontrado",
-        )
+    if proyecto is None:
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
     return proyecto
 
 
-def _get_construccion_or_404(
-    construccion_id: int, proyecto_id: int, db: Session
+def _get_construccion(
+    construccion_id: uuid.UUID, proyecto_id: uuid.UUID, db: Session
 ) -> Construccion:
-    """Busca una construcción dentro del proyecto."""
     construccion = (
         db.query(Construccion)
         .filter(
@@ -50,53 +43,37 @@ def _get_construccion_or_404(
         )
         .first()
     )
-    if not construccion:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Construcción no encontrada",
-        )
+    if construccion is None:
+        raise HTTPException(status_code=404, detail="Construcción no encontrada")
     return construccion
 
 
-# ── Endpoints ──────────────────────────────────────────────────────
-@router.post(
-    "",
-    response_model=ConstruccionResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Crear construcción",
-)
+@router.post("", response_model=ConstruccionResponse, status_code=status.HTTP_201_CREATED)
 def create_construccion(
-    proyecto_id: int,
+    proyecto_id: uuid.UUID,
     data: ConstruccionCreate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Agrega una nueva construcción al proyecto (ej: casa, garaje, quincho)."""
-    _get_proyecto_del_usuario(proyecto_id, user, db)
-
+    proyecto = _get_proyecto(proyecto_id, user, db)
     construccion = Construccion(
-        proyecto_id=proyecto_id,
-        nombre=data.nombre,
-        tipo=data.tipo,
+        proyecto=proyecto, nombre=data.nombre, tipo=data.tipo
     )
     db.add(construccion)
+    db.flush()
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
     db.refresh(construccion)
     return construccion
 
 
-@router.get(
-    "",
-    response_model=list[ConstruccionResponse],
-    summary="Listar construcciones",
-)
+@router.get("", response_model=list[ConstruccionResponse])
 def list_construcciones(
-    proyecto_id: int,
+    proyecto_id: uuid.UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Retorna las construcciones del proyecto."""
-    _get_proyecto_del_usuario(proyecto_id, user, db)
+    _get_proyecto(proyecto_id, user, db)
     return (
         db.query(Construccion)
         .filter(Construccion.proyecto_id == proyecto_id)
@@ -104,44 +81,36 @@ def list_construcciones(
     )
 
 
-@router.put(
-    "/{construccion_id}",
-    response_model=ConstruccionResponse,
-    summary="Editar construcción",
-)
+@router.put("/{construccion_id}", response_model=ConstruccionResponse)
 def update_construccion(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
     data: ConstruccionUpdate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Actualiza una construcción existente."""
-    _get_proyecto_del_usuario(proyecto_id, user, db)
-    construccion = _get_construccion_or_404(construccion_id, proyecto_id, db)
-
-    update_data = data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
+    proyecto = _get_proyecto(proyecto_id, user, db)
+    construccion = _get_construccion(construccion_id, proyecto_id, db)
+    for field, value in data.model_dump(exclude_unset=True).items():
         setattr(construccion, field, value)
-
+    db.flush()
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
     db.refresh(construccion)
     return construccion
 
 
-@router.delete(
-    "/{construccion_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Eliminar construcción",
-)
+@router.delete("/{construccion_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_construccion(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: uuid.UUID,
+    construccion_id: uuid.UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    """Elimina una construcción y sus componentes en cascada."""
-    _get_proyecto_del_usuario(proyecto_id, user, db)
-    construccion = _get_construccion_or_404(construccion_id, proyecto_id, db)
+    proyecto = _get_proyecto(proyecto_id, user, db)
+    construccion = _get_construccion(construccion_id, proyecto_id, db)
     db.delete(construccion)
+    db.flush()
+    db.expire(proyecto, ["construcciones"])
+    FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
