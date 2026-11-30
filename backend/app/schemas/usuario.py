@@ -1,31 +1,24 @@
 """Schemas Pydantic para Usuario."""
 
 from datetime import datetime
+import uuid
 
 from pydantic import BaseModel, EmailStr
 
 
-# ── Request ────────────────────────────────────────────────────────
 class UsuarioCreate(BaseModel):
-    """Datos requeridos para registrar un usuario."""
-
     nombre: str
     email: EmailStr
     password: str
 
 
 class UsuarioLogin(BaseModel):
-    """Datos requeridos para login."""
-
     email: EmailStr
     password: str
 
 
-# ── Response ───────────────────────────────────────────────────────
 class UsuarioResponse(BaseModel):
-    """Datos públicos de un usuario."""
-
-    id: int
+    id: uuid.UUID
     nombre: str
     email: str
     created_at: datetime
@@ -34,7 +27,5 @@ class UsuarioResponse(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    """Respuesta de autenticación con JWT."""
-
     access_token: str
     token_type: str = "bearer"

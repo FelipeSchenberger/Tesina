@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.usuario import Usuario
+from app.models import Usuario
+from app.routers.deps import get_current_user
 from app.schemas.usuario import TokenResponse, UsuarioCreate, UsuarioLogin, UsuarioResponse
 from app.utils.security import create_access_token, hash_password, verify_password
 
@@ -53,3 +54,8 @@ def login(data: UsuarioLogin, db: Session = Depends(get_db)):
 
     token = create_access_token(data={"sub": str(user.id)})
     return TokenResponse(access_token=token)
+
+
+@router.get("/me", response_model=UsuarioResponse, summary="Obtener usuario autenticado")
+def get_me(user: Usuario = Depends(get_current_user)):
+    return user
