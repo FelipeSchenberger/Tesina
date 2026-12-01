@@ -1,10 +1,10 @@
 """Schemas Pydantic para Proyecto."""
 
 from datetime import datetime
+from uuid import UUID
 
-from pydantic import BaseModel
-
-from app.models.proyecto import EstadoProyecto
+from pydantic import BaseModel, ConfigDict
+from app.schemas.factor_k import FactorKResponse
 
 
 # ── Request ────────────────────────────────────────────────────────
@@ -20,32 +20,34 @@ class ProyectoUpdate(BaseModel):
 
     nombre: str | None = None
     ubicacion: str | None = None
-    estado: EstadoProyecto | None = None
+    estado: str | None = None
 
 
 # ── Response ───────────────────────────────────────────────────────
 class ProyectoResponse(BaseModel):
     """Datos completos de un proyecto."""
 
-    id: int
-    usuario_id: int
+    id: UUID
+    usuario_id: UUID
     nombre: str
     ubicacion: str | None
-    estado: EstadoProyecto
-    share_token: str
+    estado: str
+    share_token: str | None
     created_at: datetime
     updated_at: datetime
+    factor_k: FactorKResponse | None = None
 
-    model_config = {"from_attributes": True}
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ProyectoListResponse(BaseModel):
     """Versión resumida para listados."""
 
-    id: int
+    id: UUID
     nombre: str
     ubicacion: str | None
-    estado: EstadoProyecto
+    estado: str
     updated_at: datetime
+    factor_k: FactorKResponse | None = None
 
-    model_config = {"from_attributes": True}
+    model_config = ConfigDict(from_attributes=True)

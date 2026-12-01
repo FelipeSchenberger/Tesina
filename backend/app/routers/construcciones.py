@@ -1,12 +1,12 @@
 """Router de Construcciones: CRUD dentro de un proyecto."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.construccion import Construccion
-from app.models.proyecto import Proyecto
-from app.models.usuario import Usuario
+from app.models import Construccion, Proyecto, Usuario
 from app.routers.deps import get_current_user
 from app.schemas.construccion import (
     ConstruccionCreate,
@@ -22,7 +22,7 @@ router = APIRouter(
 
 # ── Helpers ────────────────────────────────────────────────────────
 def _get_proyecto_del_usuario(
-    proyecto_id: int, user: Usuario, db: Session
+    proyecto_id: UUID, user: Usuario, db: Session
 ) -> Proyecto:
     """Verifica que el proyecto exista y pertenezca al usuario."""
     proyecto = (
@@ -39,7 +39,7 @@ def _get_proyecto_del_usuario(
 
 
 def _get_construccion_or_404(
-    construccion_id: int, proyecto_id: int, db: Session
+    construccion_id: UUID, proyecto_id: UUID, db: Session
 ) -> Construccion:
     """Busca una construcción dentro del proyecto."""
     construccion = (
@@ -66,7 +66,7 @@ def _get_construccion_or_404(
     summary="Crear construcción",
 )
 def create_construccion(
-    proyecto_id: int,
+    proyecto_id: UUID,
     data: ConstruccionCreate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
@@ -91,7 +91,7 @@ def create_construccion(
     summary="Listar construcciones",
 )
 def list_construcciones(
-    proyecto_id: int,
+    proyecto_id: UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
@@ -110,8 +110,8 @@ def list_construcciones(
     summary="Editar construcción",
 )
 def update_construccion(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
     data: ConstruccionUpdate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
@@ -135,8 +135,8 @@ def update_construccion(
     summary="Eliminar construcción",
 )
 def delete_construccion(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):

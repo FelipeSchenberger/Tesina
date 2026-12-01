@@ -1,6 +1,8 @@
 """Schemas Pydantic para Construcción."""
 
 from pydantic import BaseModel
+from pydantic import ConfigDict
+from uuid import UUID
 
 
 # ── Request ────────────────────────────────────────────────────────
@@ -22,9 +24,9 @@ class ConstruccionUpdate(BaseModel):
 class ConstruccionResponse(BaseModel):
     """Datos completos de una construcción."""
 
-    id: int
-    proyecto_id: int
+    id: UUID
+    proyecto_id: UUID
     nombre: str
     tipo: str | None
 
-    model_config = {"from_attributes": True}
+    model_config = ConfigDict(from_attributes=True)

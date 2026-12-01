@@ -1,8 +1,9 @@
 """Schemas Pydantic para Usuario."""
 
 from datetime import datetime
+from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 # ── Request ────────────────────────────────────────────────────────
@@ -25,12 +26,20 @@ class UsuarioLogin(BaseModel):
 class UsuarioResponse(BaseModel):
     """Datos públicos de un usuario."""
 
-    id: int
+    id: UUID
     nombre: str
     email: str
     created_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UsuarioMeResponse(BaseModel):
+    id: UUID
+    nombre: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenResponse(BaseModel):

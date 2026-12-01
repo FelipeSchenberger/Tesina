@@ -6,13 +6,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy.orm import selectinload
+from uuid import UUID
 
 from app.config import get_settings
 from app.database import Base, engine, get_db
 
 # Importamos todos los modelos desde el nuevo archivo unificado para que se creen las tablas
 import app.models as models
+from app.models import ItemPresupuesto, Rubro
+from app.routers import auth, componentes, construcciones, proyectos
+from app.schemas.catalogo import ItemPresupuestoResponse, RubroResponse
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO)
@@ -44,8 +48,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",   # Vite dev server (React)
-        "http://localhost:3000",   # alternativo
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -53,11 +57,11 @@ app.add_middleware(
 )
 
 
-# ── Routers deshabilitados temporalmente ───────────────────────────
-# app.include_router(auth.router)
-# app.include_router(proyectos.router)
-# app.include_router(construcciones.router)
-# app.include_router(componentes.router)
+# ── Routers de la API ─────────────────────────────────────────────
+app.include_router(auth.router)
+app.include_router(proyectos.router)
+app.include_router(construcciones.router)
+app.include_router(componentes.router)
 
 
 # ── Health check ───────────────────────────────────────────────────
@@ -70,7 +74,6 @@ def health_check():
 @app.get("/rubros", tags=["Dev"])
 def listar_rubros(db: Session = Depends(get_db)):
     """Devuelve la lista de rubros cargados, útil para verificar el seed."""
-    from app.models import Rubro
     rubros = db.query(Rubro).order_by(Rubro.orden).all()
     
     # Prevenimos el error por objetos circulares armando un diccionario rápido
@@ -85,3 +88,18 @@ def listar_rubros(db: Session = Depends(get_db)):
         for r in rubros
     ]
     return {"total": len(resultado), "rubros": resultado}
+
+
+@app.get("/api/rubros", response_model=list[RubroResponse], tags=["Catálogo"])
+def listar_rubros_api(db: Session = Depends(get_db)):
+    """Devuelve rubros con sus ítems para los selectores del frontend."""
+    return db.query(Rubro).options(selectinload(Rubro.items)).order_by(Rubro.orden).all()
+
+
+@app.get("/api/catalogo/items", response_model=list[ItemPresupuestoResponse], tags=["Catálogo"])
+def listar_items_catalogo(rubro_id: UUID | None = None, db: Session = Depends(get_db)):
+    """Devuelve ítems del catálogo, con filtro opcional por rubro."""
+    query = db.query(ItemPresupuesto).order_by(ItemPresupuesto.codigo)
+    if rubro_id is not None:
+        query = query.filter(ItemPresupuesto.rubro_id == rubro_id)
+    return query.all()

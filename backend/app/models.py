@@ -1,5 +1,6 @@
 from datetime import date, datetime
 import uuid
+from typing import Any
 
 from sqlalchemy import Float, Integer, String, Text, ForeignKey, DateTime, Date, JSON
 from sqlalchemy.dialects.postgresql import UUID as pgUUID
@@ -132,7 +133,7 @@ class Componente(Base):
     largo: Mapped[float | None] = mapped_column(Float, nullable=True)
     alto: Mapped[float | None] = mapped_column(Float, nullable=True)
     total_calculado: Mapped[float | None] = mapped_column(Float, nullable=True)
-    posicion_canvas: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    posicion_canvas: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     construccion: Mapped["Construccion"] = relationship("Construccion", back_populates="componentes")
@@ -147,7 +148,7 @@ class ComponenteAutomatico(Base):
     construccion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("construccion.id"), index=True)
     tipo: Mapped[str] = mapped_column(String(100)) # columna, viga, cimiento
     cantidad: Mapped[float] = mapped_column(Float, default=1.0)
-    dimensiones: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    dimensiones: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     construccion: Mapped["Construccion"] = relationship("Construccion", back_populates="componentes_automaticos")
 

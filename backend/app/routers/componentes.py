@@ -1,13 +1,12 @@
 """Router de Componentes: CRUD dentro de una construcción."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.componente import Componente
-from app.models.construccion import Construccion
-from app.models.proyecto import Proyecto
-from app.models.usuario import Usuario
+from app.models import Componente, Construccion, Proyecto, Usuario
 from app.routers.deps import get_current_user
 from app.schemas.componente import ComponenteCreate, ComponenteResponse, ComponenteUpdate
 
@@ -19,7 +18,7 @@ router = APIRouter(
 
 # ── Helpers ────────────────────────────────────────────────────────
 def _validate_ownership(
-    proyecto_id: int, construccion_id: int, user: Usuario, db: Session
+    proyecto_id: UUID, construccion_id: UUID, user: Usuario, db: Session
 ) -> Construccion:
     """Valida que el proyecto y la construcción pertenezcan al usuario."""
     proyecto = (
@@ -50,7 +49,7 @@ def _validate_ownership(
 
 
 def _get_componente_or_404(
-    componente_id: int, construccion_id: int, db: Session
+    componente_id: UUID, construccion_id: UUID, db: Session
 ) -> Componente:
     """Busca un componente dentro de la construcción."""
     componente = (
@@ -77,8 +76,8 @@ def _get_componente_or_404(
     summary="Crear componente",
 )
 def create_componente(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
     data: ComponenteCreate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
@@ -107,8 +106,8 @@ def create_componente(
     summary="Listar componentes",
 )
 def list_componentes(
-    proyecto_id: int,
-    construccion_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
@@ -127,9 +126,9 @@ def list_componentes(
     summary="Editar componente",
 )
 def update_componente(
-    proyecto_id: int,
-    construccion_id: int,
-    componente_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
+    componente_id: UUID,
     data: ComponenteUpdate,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
@@ -153,9 +152,9 @@ def update_componente(
     summary="Eliminar componente",
 )
 def delete_componente(
-    proyecto_id: int,
-    construccion_id: int,
-    componente_id: int,
+    proyecto_id: UUID,
+    construccion_id: UUID,
+    componente_id: UUID,
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
