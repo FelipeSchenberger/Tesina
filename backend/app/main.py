@@ -6,12 +6,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
 from app.database import Base, engine, get_db
 import app.models as models
 from app.routers import auth, componentes, construcciones, factor_k, proyectos
+from app.schemas.catalogo import ItemPresupuestoResponse, RubroResponse
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO)
@@ -53,25 +54,19 @@ def health_check():
     return {"status": "ok", "version": settings.APP_VERSION}
 
 
-@app.get("/api/rubros", tags=["Catálogo"])
+@app.get("/api/rubros", response_model=list[RubroResponse], tags=["Catálogo"])
 def listar_rubros(db: Session = Depends(get_db)):
-    rubros = db.query(models.Rubro).order_by(models.Rubro.orden).all()
-    return {
-        "total": len(rubros),
-        "rubros": [
-            {
-                "id": str(rubro.id),
-                "codigo": rubro.codigo,
-                "nombre": rubro.nombre,
-                "orden": rubro.orden,
-                "porcentaje_referencia": rubro.porcentaje_referencia,
-            }
-            for rubro in rubros
-        ],
-    }
+    """Devuelve rubros con sus ítems para los selectores del frontend."""
+    return (
+        db.query(models.Rubro)
+        .options(selectinload(models.Rubro.items))
+        .order_by(models.Rubro.orden)
+        .all()
+    )
 
 
-@app.get("/api/items", tags=["Catálogo"])
+@app.get("/api/catalogo/items", response_model=list[ItemPresupuestoResponse], tags=["Catálogo"])
+@app.get("/api/items", response_model=list[ItemPresupuestoResponse], tags=["Catálogo"])
 def listar_items(
     rubro_id: uuid.UUID | None = None,
     db: Session = Depends(get_db),
@@ -79,17 +74,4 @@ def listar_items(
     query = db.query(models.ItemPresupuesto)
     if rubro_id is not None:
         query = query.filter(models.ItemPresupuesto.rubro_id == rubro_id)
-    items = query.order_by(models.ItemPresupuesto.codigo).all()
-    return [
-        {
-            "id": str(item.id),
-            "rubro_id": str(item.rubro_id),
-            "codigo": item.codigo,
-            "descripcion": item.descripcion,
-            "unidad": item.unidad,
-            "costo_unitario_referencia": item.costo_unitario_referencia,
-            "fecha_precio": str(item.fecha_precio) if item.fecha_precio else None,
-            "sistema_constructivo": item.sistema_constructivo,
-        }
-        for item in items
-    ]
+    return query.order_by(models.ItemPresupuesto.codigo).all()
