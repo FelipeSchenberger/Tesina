@@ -1,13 +1,38 @@
 from datetime import date, datetime
+import enum
 import uuid
 from typing import Any
 
-from sqlalchemy import Float, Integer, String, Text, ForeignKey, DateTime, Date, JSON
+from sqlalchemy import Boolean, Float, Integer, String, Text, ForeignKey, DateTime, Date, JSON
 from sqlalchemy.dialects.postgresql import UUID as pgUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.database import Base
+
+
+class ModalidadEjecucionEnum(str, enum.Enum):
+    AUTOCONSTRUCCION = "autoconstruccion"
+    CONTRATISTA = "contratista"
+    EMPRESA_CONSTRUCTORA = "empresa_constructora"
+
+
+class TipoUbicacionEnum(str, enum.Enum):
+    URBANA_LOCAL = "urbana_local"
+    SUBURBANA = "suburbana"
+    FORANEA = "foranea"
+
+
+class ModalidadFinanciamientoEnum(str, enum.Enum):
+    PROPIETARIO_ANTICIPO = "propietario_anticipo"
+    CERTIFICACION_MENSUAL = "certificacion_mensual"
+    CREDITO_BANCARIO = "credito_bancario"
+
+
+class CondicionFiscalEnum(str, enum.Enum):
+    CONSUMIDOR_FINAL = "consumidor_final"
+    MONOTRIBUTO = "monotributo"
+    RESPONSABLE_INSCRIPTO = "responsable_inscripto"
 
 
 class Rubro(Base):
@@ -19,7 +44,9 @@ class Rubro(Base):
     orden: Mapped[int] = mapped_column(Integer)
     porcentaje_referencia: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    items: Mapped[list["ItemPresupuesto"]] = relationship("ItemPresupuesto", back_populates="rubro")
+    items: Mapped[list["ItemPresupuesto"]] = relationship(
+        "ItemPresupuesto", back_populates="rubro", cascade="all, delete-orphan"
+    )
 
 
 class ItemPresupuesto(Base):
@@ -35,7 +62,9 @@ class ItemPresupuesto(Base):
     sistema_constructivo: Mapped[str] = mapped_column(String(100), default="mamposteria")
 
     rubro: Mapped["Rubro"] = relationship("Rubro", back_populates="items")
-    insumos: Mapped[list["InsumoItem"]] = relationship("InsumoItem", back_populates="item")
+    insumos: Mapped[list["InsumoItem"]] = relationship(
+        "InsumoItem", back_populates="item", cascade="all, delete-orphan"
+    )
     componentes: Mapped[list["Componente"]] = relationship("Componente", back_populates="item")
 
 
@@ -51,7 +80,9 @@ class InsumoItem(Base):
     precio_unitario: Mapped[float] = mapped_column(Float)
 
     item: Mapped["ItemPresupuesto"] = relationship("ItemPresupuesto", back_populates="insumos")
-    componentes_material: Mapped[list["ComponenteMaterial"]] = relationship("ComponenteMaterial", back_populates="insumo")
+    componentes_material: Mapped[list["ComponenteMaterial"]] = relationship(
+        "ComponenteMaterial", back_populates="insumo", cascade="all, delete-orphan"
+    )
 
 
 class ManoDeObra(Base):
@@ -72,7 +103,9 @@ class Usuario(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    proyectos: Mapped[list["Proyecto"]] = relationship("Proyecto", back_populates="usuario")
+    proyectos: Mapped[list["Proyecto"]] = relationship(
+        "Proyecto", back_populates="usuario", cascade="all, delete-orphan"
+    )
 
 
 class Proyecto(Base):
@@ -84,25 +117,47 @@ class Proyecto(Base):
     ubicacion: Mapped[str | None] = mapped_column(String(255), nullable=True)
     estado: Mapped[str] = mapped_column(String(50), default="activo")
     share_token: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    modalidad_ejecucion: Mapped[str] = mapped_column(String(50), default="autoconstruccion")
+    tipo_ubicacion: Mapped[str] = mapped_column(String(50), default="urbana_local")
+    modalidad_financiamiento: Mapped[str] = mapped_column(String(50), default="propietario_anticipo")
+    condicion_fiscal: Mapped[str] = mapped_column(String(50), default="consumidor_final")
+    plazo_meses_manual: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     usuario: Mapped["Usuario"] = relationship("Usuario", back_populates="proyectos")
-    factor_k: Mapped["FactorKProyecto"] = relationship("FactorKProyecto", back_populates="proyecto", uselist=False)
-    construcciones: Mapped[list["Construccion"]] = relationship("Construccion", back_populates="proyecto")
-    exportaciones: Mapped[list["Exportacion"]] = relationship("Exportacion", back_populates="proyecto")
-    advertencias: Mapped[list["Advertencia"]] = relationship("Advertencia", back_populates="proyecto")
+    factor_k: Mapped["FactorKProyecto"] = relationship(
+        "FactorKProyecto", back_populates="proyecto", uselist=False, cascade="all, delete-orphan"
+    )
+    construcciones: Mapped[list["Construccion"]] = relationship(
+        "Construccion", back_populates="proyecto", cascade="all, delete-orphan"
+    )
+    exportaciones: Mapped[list["Exportacion"]] = relationship(
+        "Exportacion", back_populates="proyecto", cascade="all, delete-orphan"
+    )
+    advertencias: Mapped[list["Advertencia"]] = relationship(
+        "Advertencia", back_populates="proyecto", cascade="all, delete-orphan"
+    )
 
 class FactorKProyecto(Base):
     __tablename__ = "factor_k_proyecto"
 
     id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     proyecto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proyecto.id"), unique=True, index=True)
-    gastos_generales_pct: Mapped[float] = mapped_column(Float, default=0.13)
-    beneficio_pct: Mapped[float] = mapped_column(Float, default=0.10)
-    gastos_financieros_pct: Mapped[float] = mapped_column(Float, default=0.03)
-    gastos_impositivos_pct: Mapped[float] = mapped_column(Float, default=0.21)
-    factor_k_calculado: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cioc_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    ciop_porcentaje: Mapped[float] = mapped_column(Float, default=4.5)
+    contingencias_porcentaje: Mapped[float] = mapped_column(Float, default=1.0)
+    financiamiento_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    utilidad_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    impuestos_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    gastos_generales_pct: Mapped[float] = mapped_column(Float, default=0.045)
+    beneficio_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    gastos_financieros_pct: Mapped[float] = mapped_column(Float, default=0.01)
+    gastos_impositivos_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    factor_k_calculado: Mapped[float] = mapped_column(Float, default=1.05545)
+    plazo_meses_calculado: Mapped[int] = mapped_column(Integer, default=4)
+    es_automatico: Mapped[bool] = mapped_column(Boolean, default=True)
+    desglose_justificacion: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="factor_k")
@@ -117,8 +172,12 @@ class Construccion(Base):
     tipo: Mapped[str] = mapped_column(String(100)) # vivienda, garaje, quincho, etc.
 
     proyecto: Mapped["Proyecto"] = relationship("Proyecto", back_populates="construcciones")
-    componentes: Mapped[list["Componente"]] = relationship("Componente", back_populates="construccion")
-    componentes_automaticos: Mapped[list["ComponenteAutomatico"]] = relationship("ComponenteAutomatico", back_populates="construccion")
+    componentes: Mapped[list["Componente"]] = relationship(
+        "Componente", back_populates="construccion", cascade="all, delete-orphan"
+    )
+    componentes_automaticos: Mapped[list["ComponenteAutomatico"]] = relationship(
+        "ComponenteAutomatico", back_populates="construccion", cascade="all, delete-orphan"
+    )
 
 
 class Componente(Base):
@@ -138,7 +197,9 @@ class Componente(Base):
 
     construccion: Mapped["Construccion"] = relationship("Construccion", back_populates="componentes")
     item: Mapped["ItemPresupuesto"] = relationship("ItemPresupuesto", back_populates="componentes")
-    materiales: Mapped[list["ComponenteMaterial"]] = relationship("ComponenteMaterial", back_populates="componente")
+    materiales: Mapped[list["ComponenteMaterial"]] = relationship(
+        "ComponenteMaterial", back_populates="componente", cascade="all, delete-orphan"
+    )
 
 
 class ComponenteAutomatico(Base):
