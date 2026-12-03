@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Proyecto, Usuario
 from app.routers.deps import get_current_user
+from app.schemas.calculo import CierreProyectoResponse
 from app.schemas.proyecto import (
     ProyectoCreate,
     ProyectoListResponse,
@@ -16,6 +17,7 @@ from app.schemas.proyecto import (
     ProyectoUpdate,
 )
 from app.services.factor_k_calculator import FactorKCalculatorService
+from app.services.presupuesto import cerrar_proyecto_con_snapshot
 
 router = APIRouter(prefix="/api/proyectos", tags=["Proyectos"])
 
@@ -116,6 +118,22 @@ def update_proyecto(
     db.commit()
     db.refresh(proyecto)
     return proyecto
+
+
+@router.put(
+    "/{proyecto_id}/cerrar",
+    response_model=CierreProyectoResponse,
+    summary="Cerrar proyecto y congelar snapshot de precios de materiales",
+)
+def cerrar_proyecto(
+    proyecto_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(get_current_user),
+):
+    proyecto = _get_proyecto_or_404(proyecto_id, user.id, db)
+    resultado = cerrar_proyecto_con_snapshot(db, proyecto)
+    db.commit()
+    return resultado
 
 
 @router.delete("/{proyecto_id}", status_code=status.HTTP_204_NO_CONTENT)

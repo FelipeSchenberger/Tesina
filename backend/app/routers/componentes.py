@@ -14,6 +14,11 @@ from app.schemas.componente import (
     ComponenteUpdate,
 )
 from app.services.factor_k_calculator import FactorKCalculatorService
+from app.services.motor_calculo import (
+    WALL_TYPES,
+    actualizar_total_componente_y_relacionados,
+    sincronizar_largo_muro,
+)
 
 router = APIRouter(
     prefix="/api/proyectos/{proyecto_id}/construcciones/{construccion_id}/componentes",
@@ -60,17 +65,17 @@ def _get_componente(
     return componente
 
 
-def _calcular_magnitud(
-    tipo: str, ancho: float | None, largo: float | None, alto: float | None
-) -> float | None:
-    if tipo in {"pared", "abertura"} and largo is not None and alto is not None:
-        return round(largo * alto, 3)
-    if tipo in {"piso", "losa", "contrapiso", "techo"} and ancho is not None and largo is not None:
-        return round(ancho * largo, 3)
-    if ancho is not None and largo is not None and alto is not None:
-        return round(ancho * largo * alto, 3)
-    if largo is not None and ancho is None and alto is None:
-        return round(largo, 3)
+def _ensure_abierto(proyecto: Proyecto) -> None:
+    if proyecto.estado == "cerrado":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pueden modificar componentes de un proyecto cerrado",
+        )
+
+
+def _extract_muro_id(posicion_canvas: dict | None) -> str | None:
+    if isinstance(posicion_canvas, dict) and posicion_canvas.get("muro_id"):
+        return str(posicion_canvas["muro_id"])
     return None
 
 
@@ -85,20 +90,25 @@ def create_componente(
     proyecto, construccion = _validate_ownership(
         proyecto_id, construccion_id, user, db
     )
+    _ensure_abierto(proyecto)
+
+    largo = data.largo
+    if (data.tipo or "").strip().lower() in WALL_TYPES:
+        largo = sincronizar_largo_muro(data.posicion_canvas, data.largo)
+
     componente = Componente(
         construccion=construccion,
         item_id=data.item_id,
         tipo=data.tipo,
         sistema_constructivo=data.sistema_constructivo,
         ancho=data.ancho,
-        largo=data.largo,
+        largo=largo,
         alto=data.alto,
-        total_calculado=_calcular_magnitud(
-            data.tipo, data.ancho, data.largo, data.alto
-        ),
         posicion_canvas=data.posicion_canvas,
     )
     db.add(componente)
+    db.flush()
+    actualizar_total_componente_y_relacionados(db, construccion, componente)
     db.flush()
     FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
@@ -130,12 +140,23 @@ def update_componente(
     db: Session = Depends(get_db),
     user: Usuario = Depends(get_current_user),
 ):
-    proyecto, _ = _validate_ownership(proyecto_id, construccion_id, user, db)
+    proyecto, construccion = _validate_ownership(proyecto_id, construccion_id, user, db)
+    _ensure_abierto(proyecto)
     componente = _get_componente(componente_id, construccion_id, db)
+    muro_anterior = _extract_muro_id(componente.posicion_canvas)
+
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(componente, field, value)
-    componente.total_calculado = _calcular_magnitud(
-        componente.tipo, componente.ancho, componente.largo, componente.alto
+
+    if (componente.tipo or "").strip().lower() in WALL_TYPES:
+        componente.largo = sincronizar_largo_muro(
+            componente.posicion_canvas, componente.largo
+        )
+
+    muros_afectados = {m for m in (muro_anterior, _extract_muro_id(componente.posicion_canvas)) if m}
+    db.flush()
+    actualizar_total_componente_y_relacionados(
+        db, construccion, componente, muro_ids_afectados=muros_afectados
     )
     db.flush()
     FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
@@ -155,9 +176,17 @@ def delete_componente(
     proyecto, construccion = _validate_ownership(
         proyecto_id, construccion_id, user, db
     )
+    _ensure_abierto(proyecto)
     componente = _get_componente(componente_id, construccion_id, db)
+    muro_afectado = _extract_muro_id(componente.posicion_canvas)
+
     db.delete(componente)
     db.flush()
+    if muro_afectado:
+        actualizar_total_componente_y_relacionados(
+            db, construccion, None, muro_ids_afectados={muro_afectado}
+        )
+        db.flush()
     db.expire(construccion, ["componentes"])
     FactorKCalculatorService.recalcular_desde_proyecto(db, proyecto)
     db.commit()
