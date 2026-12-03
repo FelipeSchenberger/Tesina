@@ -31,6 +31,21 @@ class FactorKManualOverride(BaseModel):
     impuestos_porcentaje: float = Field(..., ge=0.0, le=50.0)
 
 
+class FactorKDirectUpdate(BaseModel):
+    """Permite editar el Factor K desde el frontend (campos legacy en decimal o porcentajes)."""
+
+    gastos_generales_pct: float | None = Field(default=None, ge=0.0, le=1.0)
+    beneficio_pct: float | None = Field(default=None, ge=0.0, le=1.0)
+    gastos_financieros_pct: float | None = Field(default=None, ge=0.0, le=1.0)
+    gastos_impositivos_pct: float | None = Field(default=None, ge=0.0, le=1.0)
+    cioc_porcentaje: float | None = Field(default=None, ge=0.0, le=50.0)
+    ciop_porcentaje: float | None = Field(default=None, ge=0.0, le=50.0)
+    contingencias_porcentaje: float | None = Field(default=None, ge=0.0, le=30.0)
+    financiamiento_porcentaje: float | None = Field(default=None, ge=0.0, le=30.0)
+    utilidad_porcentaje: float | None = Field(default=None, ge=0.0, le=50.0)
+    impuestos_porcentaje: float | None = Field(default=None, ge=0.0, le=50.0)
+
+
 class FactorKResponse(BaseModel):
     id: uuid.UUID
     proyecto_id: uuid.UUID

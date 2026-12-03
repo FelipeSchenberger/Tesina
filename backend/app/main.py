@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.database import Base, engine, get_db
 import app.models as models
-from app.routers import auth, componentes, construcciones, factor_k, proyectos
+from app.routers import auth, calculo, componentes, construcciones, factor_k, proyectos
 from app.schemas.catalogo import ItemPresupuestoResponse, RubroResponse
 
 settings = get_settings()
@@ -47,6 +47,7 @@ app.include_router(proyectos.router)
 app.include_router(factor_k.router)
 app.include_router(construcciones.router)
 app.include_router(componentes.router)
+app.include_router(calculo.router)
 
 
 @app.get("/api/health", tags=["Sistema"])
