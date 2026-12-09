@@ -10,6 +10,7 @@ export interface CanvasLayerVisibility {
   grid: boolean;
   surfaces: boolean;
   walls: boolean;
+  autoStructure: boolean;
   dimensions: boolean;
 }
 
@@ -22,6 +23,7 @@ interface CanvasState {
   zoom: number;
   layers: CanvasLayerVisibility;
   setComponents: (components: ComponenteResponse[]) => void;
+  syncComponents: (components: ComponenteResponse[]) => void;
   addComponent: (component: ComponenteResponse) => void;
   updateLocal: (id: string, update: Partial<ComponenteResponse>) => void;
   replaceComponent: (id: string, component: ComponenteResponse) => void;
@@ -43,8 +45,16 @@ export const canvasStore = create<CanvasState>()(
     blockType: "piso",
     openingType: "puerta",
     zoom: 1,
-    layers: { grid: true, surfaces: true, walls: true, dimensions: true },
+    layers: { grid: true, surfaces: true, walls: true, autoStructure: true, dimensions: true },
     setComponents: (components) => set({ components, selectedId: null }),
+    syncComponents: (components) =>
+      set((state) => ({
+        components,
+        selectedId:
+          state.selectedId && components.some((item) => item.id === state.selectedId)
+            ? state.selectedId
+            : null,
+      })),
     addComponent: (component) => set((state) => ({ components: [...state.components, component] })),
     updateLocal: (id, update) =>
       set((state) => ({

@@ -19,3 +19,9 @@ Thumbs.db
 
 # Docker
 pgdata/
+
+# Local tokens
+token.txt
+
+# Agent skill registry
+.atl/

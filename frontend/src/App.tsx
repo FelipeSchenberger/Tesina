@@ -6,6 +6,8 @@ import { CanvasPage } from "@/pages/canvas/CanvasPage";
 import { DashboardPage } from "@/pages/dashboard/DashboardPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
+import { ComputoPage } from "@/pages/proyectos/ComputoPage";
+import { PresupuestoPage } from "@/pages/proyectos/PresupuestoPage";
 import { ProyectoDetailPage } from "@/pages/proyectos/ProyectoDetailPage";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -25,7 +27,10 @@ export function App() {
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="proyectos/:proyectoId" element={<ProyectoDetailPage />} />
+            <Route path="proyectos/:proyectoId/computo" element={<ComputoPage />} />
+            <Route path="proyectos/:proyectoId/presupuesto" element={<PresupuestoPage />} />
             <Route path="proyectos/:proyectoId/construcciones/:construccionId/canvas" element={<CanvasPage />} />
+            <Route path="proyectos/:proyectoId/canvas/:construccionId" element={<CanvasPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
