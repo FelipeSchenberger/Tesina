@@ -17,7 +17,8 @@ import {
   type WallSegment,
 } from "@/lib/geometry";
 import { canvasStore } from "@/stores/canvasStore";
-import type { ComponenteCreate, ComponenteUpdate } from "@/types";
+import type { ComponenteAutomaticoResponse, ComponenteCreate, ComponenteUpdate } from "@/types";
+import { AutoStructureLayer } from "@/components/canvas/layers/AutoStructureLayer";
 import { GridLayer } from "@/components/canvas/layers/GridLayer";
 import { SurfacesLayer } from "@/components/canvas/layers/SurfacesLayer";
 import { WallsLayer } from "@/components/canvas/layers/WallsLayer";
@@ -40,11 +41,13 @@ interface DragRect {
 }
 
 export interface CanvasStageProps {
+  autoComponents?: ComponenteAutomaticoResponse[];
+  readOnly?: boolean;
   onCreate: (inputs: ComponenteCreate[]) => void | Promise<void>;
   onUpdate: (id: string, patch: ComponenteUpdate) => void | Promise<void>;
 }
 
-export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
+export function CanvasStage({ autoComponents = [], readOnly = false, onCreate, onUpdate }: CanvasStageProps) {
   const components = useStore(canvasStore, (state) => state.components);
   const selectedId = useStore(canvasStore, (state) => state.selectedId);
   const tool = useStore(canvasStore, (state) => state.tool);
@@ -119,6 +122,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
   }
 
   function handleMouseMove(event: Konva.KonvaEventObject<MouseEvent>) {
+    if (readOnly) return;
     const raw = pointerMeters(event.target.getStage());
     if (!raw) return;
     if (tool === "wall") {
@@ -138,7 +142,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
 
   function handleMouseDown(event: Konva.KonvaEventObject<MouseEvent>) {
     const stage = event.target.getStage();
-    if (tool === "select") {
+    if (tool === "select" || readOnly) {
       if (event.target === stage) select(null);
       return;
     }
@@ -152,7 +156,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
   }
 
   function handleMouseUp() {
-    if ((tool !== "room" && tool !== "block") || !dragRect) return;
+    if (readOnly || (tool !== "room" && tool !== "block") || !dragRect) return;
     const { start, end } = dragRect;
     setDragRect(null);
     const width = Math.abs(end.x - start.x);
@@ -172,6 +176,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
   }
 
   function handleClick(event: Konva.KonvaEventObject<MouseEvent>) {
+    if (readOnly) return;
     if (tool === "wall") {
       if (event.evt.button !== 0) return;
       const raw = pointerMeters(event.target.getStage());
@@ -198,10 +203,12 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
   }
 
   function movePosition(id: string, position: Record<string, unknown>) {
+    if (readOnly) return;
     void onUpdate(id, { posicion_canvas: position });
   }
 
   function moveWall(id: string, segment: WallSegment) {
+    if (readOnly) return;
     const snapped = snapPointToGrid({ x: segment.x1, y: segment.y1 });
     const dx = snapped.x - segment.x1;
     const dy = snapped.y - segment.y1;
@@ -210,6 +217,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
   }
 
   function moveEndpoint(id: string, endpoint: "start" | "end", point: PointMeters) {
+    if (readOnly) return;
     const wall = components.find((item) => item.id === id);
     const segment = wall?.posicion_canvas;
     if (!wall || !segment) return;
@@ -240,7 +248,7 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
         height={size.height}
         scaleX={zoom}
         scaleY={zoom}
-        style={{ cursor: tool === "select" ? "default" : "crosshair" }}
+        style={{ cursor: readOnly || tool === "select" ? "default" : "crosshair" }}
         onMouseMove={handleMouseMove}
         onMouseDown={handleMouseDown}
         onMouseUp={handleMouseUp}
@@ -253,7 +261,8 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
           selectedId={selectedId}
           tool={tool}
           visible={layers.surfaces}
-          onSelect={select}
+          readOnly={readOnly}
+          onSelect={(id) => (readOnly || tool === "select") && select(id)}
           onMove={movePosition}
         />
         <WallsLayer
@@ -261,9 +270,14 @@ export function CanvasStage({ onCreate, onUpdate }: CanvasStageProps) {
           selectedId={selectedId}
           tool={tool}
           visible={layers.walls}
-          onSelect={(id) => tool === "select" && select(id)}
+          readOnly={readOnly}
+          onSelect={(id) => (readOnly || tool === "select") && select(id)}
           onMove={moveWall}
           onEndpointMove={moveEndpoint}
+        />
+        <AutoStructureLayer
+          components={autoComponents}
+          visible={layers.autoStructure}
         />
         <DimensionsLayer components={components} visible={layers.dimensions} draft={draft} cursor={cursor} angle={angle} magnet={magnet} />
         <Layer listening={false}>

@@ -19,11 +19,12 @@ function numeric(position: Record<string, unknown> | null | undefined, key: stri
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-export function SurfacesLayer({ components, selectedId, tool, visible, onSelect, onMove }: {
+export function SurfacesLayer({ components, selectedId, tool, visible, readOnly = false, onSelect, onMove }: {
   components: ComponenteResponse[];
   selectedId: string | null;
   tool: CanvasTool;
   visible: boolean;
+  readOnly?: boolean;
   onSelect: (id: string) => void;
   onMove: (id: string, position: Record<string, unknown>) => void;
 }) {
@@ -49,7 +50,7 @@ export function SurfacesLayer({ components, selectedId, tool, visible, onSelect,
             x={x}
             y={y}
             rotation={rotation}
-            draggable={tool === "select"}
+            draggable={!readOnly && tool === "select"}
             onClick={() => onSelect(item.id)}
             onTap={() => onSelect(item.id)}
             onDragEnd={(event) => onMove(item.id, { ...position, x: event.target.x() / metersToPixels(1), y: event.target.y() / metersToPixels(1) })}

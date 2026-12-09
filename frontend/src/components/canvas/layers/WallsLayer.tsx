@@ -3,11 +3,12 @@ import type { ComponenteResponse } from "@/types";
 import type { CanvasTool } from "@/stores/canvasStore";
 import { getWallSegment, metersToPixels } from "@/lib/geometry";
 
-export function WallsLayer({ components, selectedId, tool, visible, onSelect, onMove, onEndpointMove }: {
+export function WallsLayer({ components, selectedId, tool, visible, readOnly = false, onSelect, onMove, onEndpointMove }: {
   components: ComponenteResponse[];
   selectedId: string | null;
   tool: CanvasTool;
   visible: boolean;
+  readOnly?: boolean;
   onSelect: (id: string) => void;
   onMove: (id: string, segment: { x1: number; y1: number; x2: number; y2: number }) => void;
   onEndpointMove: (id: string, endpoint: "start" | "end", point: { x: number; y: number }) => void;
@@ -35,7 +36,7 @@ export function WallsLayer({ components, selectedId, tool, visible, onSelect, on
             key={wall.id}
             x={x1}
             y={y1}
-            draggable={tool === "select"}
+            draggable={!readOnly && tool === "select"}
             onClick={() => onSelect(wall.id)}
             onTap={() => onSelect(wall.id)}
             onDragEnd={(event) => {
@@ -79,7 +80,7 @@ export function WallsLayer({ components, selectedId, tool, visible, onSelect, on
                 </Group>
               );
             })}
-            {selected && tool === "select" && (
+            {!readOnly && selected && tool === "select" && (
               <>
                 <Circle x={0} y={0} radius={6} fill="white" stroke="#177353" strokeWidth={2} draggable
                   onDragEnd={(event) => onEndpointMove(wall.id, "start", { x: (x1 + event.target.x()) / metersToPixels(1), y: (y1 + event.target.y()) / metersToPixels(1) })} />

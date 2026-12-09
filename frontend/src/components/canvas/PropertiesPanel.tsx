@@ -39,12 +39,20 @@ function patchFromValues(component: ComponenteResponse, values: Values): Compone
   return { ...patch, ancho: values.ancho, largo: values.largo, alto: values.alto, posicion_canvas: position };
 }
 
-export function PropertiesPanel({ component, components, onUpdate, onDelete, saving = false }: {
+export function PropertiesPanel({
+  component,
+  components,
+  onUpdate,
+  onDelete,
+  saving = false,
+  readOnly = false,
+}: {
   component: ComponenteResponse | null;
   components: ComponenteResponse[];
   onUpdate: (id: string, patch: ComponenteUpdate) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   saving?: boolean;
+  readOnly?: boolean;
 }) {
   const rubrosQuery = useRubros();
   const form = useForm<Values>({
@@ -91,14 +99,14 @@ export function PropertiesPanel({ component, components, onUpdate, onDelete, sav
         <div><div className="flex items-center gap-2"><Ruler className="size-4 text-emerald-800" /><h2 className="font-semibold">Propiedades</h2></div><p className="mt-1 text-xs capitalize text-stone-500">{component.tipo}</p></div>
         <Badge variant="outline">{selectedItem?.codigo ?? "Sin ítem"}</Badge>
       </div>
-      <form className="mt-5 grid gap-4" onSubmit={form.handleSubmit((values) => onUpdate(component.id, patchFromValues(component, values)))}>
-        {(isWall || isSurface) && <Field label={isWall ? "Espesor · m" : "Ancho · m"} name="ancho" register={form.register("ancho")} />}
-        {(isWall || isSurface) && <Field label={isWall ? "Largo · m" : "Largo · m"} name="largo" register={form.register("largo")} />}
-        {(isWall || isOpening) && <Field label="Alto · m" name="alto" register={form.register("alto")} />}
-        {isOpening && <Field label="Offset desde inicio del muro · m" name="offset" register={form.register("offset")} />}
+      <form className="mt-5 grid gap-4" onSubmit={form.handleSubmit((values) => !readOnly && onUpdate(component.id, patchFromValues(component, values)))}>
+        {(isWall || isSurface) && <Field label={isWall ? "Espesor · m" : "Ancho · m"} name="ancho" register={form.register("ancho")} disabled={readOnly} />}
+        {(isWall || isSurface) && <Field label={isWall ? "Largo · m" : "Largo · m"} name="largo" register={form.register("largo")} disabled={readOnly} />}
+        {(isWall || isOpening) && <Field label="Alto · m" name="alto" register={form.register("alto")} disabled={readOnly} />}
+        {isOpening && <Field label="Offset desde inicio del muro · m" name="offset" register={form.register("offset")} disabled={readOnly} />}
         <div className="grid gap-2">
           <Label>Ítem de presupuesto</Label>
-          <Select value={form.watch("item_id") ?? "none"} onValueChange={(value) => form.setValue("item_id", value === "none" ? null : value, { shouldDirty: true })}>
+          <Select disabled={readOnly} value={form.watch("item_id") ?? "none"} onValueChange={(value) => form.setValue("item_id", value === "none" ? null : value, { shouldDirty: true })}>
             <SelectTrigger><SelectValue placeholder={rubrosQuery.isLoading ? "Cargando catálogo…" : "Seleccionar ítem"} /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Sin ítem</SelectItem>
@@ -110,13 +118,13 @@ export function PropertiesPanel({ component, components, onUpdate, onDelete, sav
           <p className="text-xs text-stone-500">Cantidad calculada</p>
           <p className="mt-1 font-semibold">{component.total_calculado === null ? "Pendiente de cálculo" : `${component.total_calculado} ${selectedItem?.unidad ?? ""}`}</p>
         </div>
-        <Button type="submit" disabled={saving || !form.formState.isDirty}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
-        <Button type="button" variant="outline" onClick={() => onDelete(component.id)}><Trash2 className="size-4" /> Eliminar componente</Button>
+        <Button type="submit" disabled={readOnly || saving || !form.formState.isDirty}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
+        <Button type="button" variant="outline" disabled={readOnly} onClick={() => onDelete(component.id)}><Trash2 className="size-4" /> Eliminar componente</Button>
       </form>
     </Card>
   );
 }
 
-function Field({ label, name, register }: { label: string; name: string; register: UseFormRegisterReturn }) {
-  return <div className="grid gap-2"><Label htmlFor={`property-${name}`}>{label}</Label><Input id={`property-${name}`} type="number" min="0" step="0.01" {...register} /></div>;
+function Field({ label, name, register, disabled = false }: { label: string; name: string; register: UseFormRegisterReturn; disabled?: boolean }) {
+  return <div className="grid gap-2"><Label htmlFor={`property-${name}`}>{label}</Label><Input id={`property-${name}`} type="number" min="0" step="0.01" disabled={disabled} {...register} /></div>;
 }
