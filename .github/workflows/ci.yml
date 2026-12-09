@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  hygiene:
+    name: Repo & Secrets Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reject forbidden local artifacts and secrets
+        run: |
+          set -euo pipefail
+          FORBIDDEN=$(git ls-files | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env(\.|$)|(^|/)token\.txt$|^backend/package-lock\.json$|^frontend/tsconfig\.tsbuildinfo$|^\.atl/' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "ERROR: Forbidden local or secret files are tracked in git:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "Tracked files hygiene check passed."
+
+      - name: Check for unresolved merge conflict markers
+        run: |
+          set -euo pipefail
+          if git grep -nE '^(<{7} |={7}$|>{7} )' -- backend/ frontend/ .github/; then
+            echo "ERROR: Unresolved merge conflict markers found."
+            exit 1
+          fi
+          echo "No merge conflict markers found."
+
+  backend:
+    name: Backend (FastAPI + PostgreSQL 16)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tesina
+          POSTGRES_PASSWORD: tesina_ci_password
+          POSTGRES_DB: tesina_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U tesina -d tesina_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: python -m pip install --upgrade pip "poetry==2.3.3"
+
+      - name: Configure Poetry virtualenv in project
+        run: poetry config virtualenvs.in-project true
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        id: poetry-cache
+        with:
+          path: backend/.venv
+          key: poetry-v1-${{ runner.os }}-py312-${{ hashFiles('backend/poetry.lock') }}
+
+      - name: Install backend dependencies
+        if: steps.poetry-cache.outputs.cache-hit != 'true'
+        run: poetry install --no-root --no-interaction
+
+      - name: Syntax check (compileall)
+        run: poetry run python -m compileall -q app tests
+
+      - name: Run unit and API integration tests
+        env:
+          DATABASE_URL: postgresql://tesina:tesina_ci_password@localhost:5432/tesina_ci
+          SECRET_KEY: ci-unit-test-secret-key
+        run: poetry run python -m unittest discover -s tests -v
+
+      - name: PostgreSQL 16 schema and FastAPI startup smoke test
+        env:
+          DATABASE_URL: postgresql://tesina:tesina_ci_password@localhost:5432/tesina_ci
+          SECRET_KEY: ci-smoke-test-secret-key
+        run: |
+          poetry run python - <<'EOF'
+          from fastapi.testclient import TestClient
+          from app.main import app
+
+          with TestClient(app) as client:
+              health = client.get("/api/health")
+              assert health.status_code == 200, health.text
+              assert health.json().get("status") == "ok"
+
+              rubros = client.get("/api/rubros")
+              assert rubros.status_code == 200, rubros.text
+              assert isinstance(rubros.json(), list)
+
+          print(f"PostgreSQL 16 smoke test passed ({len(app.routes)} routes registered).")
+          EOF
+
+  frontend:
+    name: Frontend (TypeScript + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Static code guardrails
+        run: |
+          set -euo pipefail
+          if grep -rnE '(@ts-ignore|@ts-expect-error|console\.log\()' src/; then
+            echo "ERROR: Forbidden directive or debug console.log found in frontend/src/."
+            exit 1
+          fi
+          echo "Frontend static guardrails passed."
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    needs:
+      - hygiene
+      - backend
+      - frontend
+    if: always()
+    steps:
+      - name: Verify all jobs passed
+        run: |
+          if [ "${{ needs.hygiene.result }}" != "success" ] || \
+             [ "${{ needs.backend.result }}" != "success" ] || \
+             [ "${{ needs.frontend.result }}" != "success" ]; then
+            echo "CI failed: hygiene=${{ needs.hygiene.result }}, backend=${{ needs.backend.result }}, frontend=${{ needs.frontend.result }}"
+            exit 1
+          fi
+          echo "All CI checks passed."
