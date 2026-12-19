@@ -27,6 +27,7 @@ BEAM_HEIGHT: float = 0.20
 LINTEL_SUPPORT_TOTAL: float = 0.40
 FOUNDATION_EXTRA_WIDTH: float = 0.15
 FOUNDATION_DEPTH: float = 0.60
+NON_STRUCTURAL_MAX_THICKNESS: float = 0.10
 
 MAX_SPAN_WARNING: float = 5.0
 MIN_WALL_HEIGHT_WARNING: float = 2.0
@@ -34,7 +35,12 @@ MAX_WALL_HEIGHT_WARNING: float = 4.5
 MIN_WALL_THICKNESS_WARNING: float = 0.08
 
 WALL_TYPES = frozenset({"pared", "muro", "tabique"})
+NON_STRUCTURAL_WALL_TYPES = frozenset({"tabique"})
+NON_STRUCTURAL_SYSTEMS = frozenset(
+    {"durlock", "tabique_liviano", "no_portante", "seco", "placa_yeso"}
+)
 OPENING_TYPES = frozenset({"puerta", "ventana", "abertura"})
+SLAB_ROOF_TYPES = frozenset({"losa", "techo", "cubierta"})
 SURFACE_TYPES = frozenset(
     {
         "piso",
@@ -56,6 +62,7 @@ STAIR_TYPES = frozenset({"escalera"})
 UNIT_COUNT = frozenset({"u", "un", "un.", "unidad", "unidades", "gl", "global"})
 UNIT_VOLUME = frozenset({"m3", "m³"})
 UNIT_LINEAR = frozenset({"m", "ml"})
+UNIT_AREA = frozenset({"m2", "m²"})
 
 ADVERTENCIA_NIVEL_MAP: dict[str, str] = {
     "vano_largo": "alta",
@@ -78,6 +85,7 @@ class WallInput:
     alto: float
     espesor: float
     sistema_constructivo: str = "mamposteria"
+    tipo: str = "pared"
 
     @property
     def has_coords(self) -> bool:
@@ -87,6 +95,10 @@ class WallInput:
             and self.x2 is not None
             and self.y2 is not None
         )
+
+    @property
+    def es_portante(self) -> bool:
+        return es_muro_portante(self.tipo, self.sistema_constructivo, self.espesor)
 
 
 @dataclass(frozen=True)
@@ -127,10 +139,9 @@ class _VertexNode:
 @dataclass(frozen=True)
 class EstructuraInferida:
     componentes: list[AutoComponentSpec]
-    tramos_largos: list[tuple[str, float]]  # (wall_id, span_length)
 
 
-# ── Helpers numéricos y geométricos ────────────────────────────────
+# ── Helpers numéricos, geométricos y fórmula de mampuestos ─────────
 def _as_float(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -157,6 +168,50 @@ def _extract_wall_coords(
     if x1 is None or y1 is None or x2 is None or y2 is None:
         return None
     return x1, y1, x2, y2
+
+
+def es_muro_portante(
+    tipo: str | None,
+    sistema_constructivo: str | None,
+    espesor: float | None,
+) -> bool:
+    """Determina si un muro requiere estructura de H°A°, cimiento y capa aisladora."""
+    tipo_norm = (tipo or "").strip().lower()
+    sistema_norm = (sistema_constructivo or "mamposteria").strip().lower()
+
+    if tipo_norm in NON_STRUCTURAL_WALL_TYPES:
+        return False
+    if sistema_norm in NON_STRUCTURAL_SYSTEMS:
+        return False
+    if espesor is not None and espesor <= NON_STRUCTURAL_MAX_THICKNESS + 1e-9:
+        return False
+    return True
+
+
+def calcular_ladrillos_por_m2(
+    largo_cm: float,
+    alto_cm: float,
+    junta_cm: float = 1.5,
+    desperdicio_pct: float = 5.0,
+    doble_hoja: bool = False,
+) -> dict[str, float]:
+    """Fórmula geométrica auditable de mampuestos por m²: 1 / ((L + j) * (H + j)) * (1 + d)."""
+    if largo_cm <= 0 or alto_cm <= 0:
+        raise ValueError("largo_cm y alto_cm deben ser mayores que cero.")
+    if junta_cm < 0 or desperdicio_pct < 0:
+        raise ValueError("junta_cm y desperdicio_pct no pueden ser negativos.")
+
+    l_m = largo_cm / 100.0
+    h_m = alto_cm / 100.0
+    j_m = junta_cm / 100.0
+    hojas = 2.0 if doble_hoja else 1.0
+
+    teorico_m2 = (1.0 / ((l_m + j_m) * (h_m + j_m))) * hojas
+    real_m2 = teorico_m2 * (1.0 + desperdicio_pct / 100.0)
+    return {
+        "teorico_m2": round(teorico_m2, 4),
+        "real_m2": round(real_m2, 4),
+    }
 
 
 def sincronizar_largo_muro(
@@ -441,7 +496,6 @@ def _split_walls_at_junctions(
             continue
         assert wall.x1 is not None and wall.y1 is not None and wall.x2 is not None and wall.y2 is not None
         ratios = sorted(split_ratios[wall.id])
-        # Dedup ratios cercanos
         clean_ratios: list[float] = [ratios[0]]
         for r in ratios[1:]:
             if (r - clean_ratios[-1]) * wall.largo > vertex_tolerance:
@@ -470,16 +524,18 @@ def inferir_estructura_desde_geometria(
     max_panel_span: float = MAX_PANEL_SPAN,
     foundation_depth: float = FOUNDATION_DEPTH,
     beam_height: float = BEAM_HEIGHT,
+    incluir_capa_aisladora: bool = True,
 ) -> EstructuraInferida:
-    """Función pura que infiere columnas, vigas, dinteles y cimientos a partir de muros y aberturas."""
+    """Infiere columnas, vigas, dinteles, cimientos y capa aisladora solo sobre muros portantes."""
     resultado: list[AutoComponentSpec] = []
-    tramos_largos: list[tuple[str, float]] = []
 
-    walls_by_id = {w.id: w for w in walls}
-    walls_with_coords = [w for w in walls if w.has_coords and w.largo > 1e-4]
-    walls_without_coords = [w for w in walls if not w.has_coords and w.largo > 1e-4]
+    # Solo muros portantes/estructurales derivan H°A°, cimientos y capa aisladora
+    structural_walls = [w for w in walls if w.es_portante and w.largo > 1e-4]
+    structural_by_id = {w.id: w for w in structural_walls}
+    walls_with_coords = [w for w in structural_walls if w.has_coords]
+    walls_without_coords = [w for w in structural_walls if not w.has_coords]
 
-    # ── 1) Grafo planar de muros con coordenadas ───────────────────
+    # ── 1) Grafo planar de muros portantes con coordenadas ─────────
     subsegments = _split_walls_at_junctions(walls_with_coords, vertex_tolerance)
     vertices: list[_VertexNode] = []
 
@@ -513,7 +569,13 @@ def inferir_estructura_desde_geometria(
         cx = round(node.x, 4)
         cy = round(node.y, 4)
         alto = round(max(node.heights) if node.heights else DEFAULT_WALL_HEIGHT, 3)
-        seccion = round(max(MIN_COLUMN_SECTION, max(node.thicknesses) if node.thicknesses else DEFAULT_WALL_THICKNESS), 3)
+        seccion = round(
+            max(
+                MIN_COLUMN_SECTION,
+                max(node.thicknesses) if node.thicknesses else DEFAULT_WALL_THICKNESS,
+            ),
+            3,
+        )
         volumen = round(seccion * seccion * alto, 4)
         column_coords.append((cx, cy))
         resultado.append(
@@ -536,11 +598,9 @@ def inferir_estructura_desde_geometria(
             )
         )
 
-    # Columnas intermedias cuando un tramo supera MAX_PANEL_SPAN
+    # Columnas intermedias equiespaciadas cuando un tramo supera MAX_PANEL_SPAN
     for wall, n1, n2 in subsegment_nodes:
         span = _distance(n1.x, n1.y, n2.x, n2.y)
-        if span > MAX_SPAN_WARNING:
-            tramos_largos.append((wall.id, round(span, 2)))
         if span > max_panel_span + 1e-6:
             num_panels = math.ceil(span / max_panel_span)
             seccion = round(max(MIN_COLUMN_SECTION, wall.espesor), 3)
@@ -573,10 +633,8 @@ def inferir_estructura_desde_geometria(
                     )
                 )
 
-    # Columnas para muros sin coordenadas de canvas (fallback API)
+    # Columnas para muros portantes sin coordenadas de canvas (fallback API)
     for wall in walls_without_coords:
-        if wall.largo > MAX_SPAN_WARNING:
-            tramos_largos.append((wall.id, round(wall.largo, 2)))
         num_panels = max(1, math.ceil(wall.largo / max_panel_span))
         num_cols = num_panels + 1
         seccion = round(max(MIN_COLUMN_SECTION, wall.espesor), 3)
@@ -604,10 +662,8 @@ def inferir_estructura_desde_geometria(
                 )
             )
 
-    # ── 2) Vigas de encadenado superior y cimientos corridos ───────
-    for wall in walls:
-        if wall.largo <= 1e-4:
-            continue
+    # ── 2) Vigas de encadenado, cimientos corridos y capa aisladora ─
+    for wall in structural_walls:
         largo = round(wall.largo, 3)
         espesor = round(max(MIN_WALL_THICKNESS_WARNING, wall.espesor), 3)
         pos_segmento: dict[str, float] | None = (
@@ -617,7 +673,11 @@ def inferir_estructura_desde_geometria(
                 "x2": round(wall.x2, 4),
                 "y2": round(wall.y2, 4),
             }
-            if wall.has_coords and wall.x1 is not None and wall.y1 is not None and wall.x2 is not None and wall.y2 is not None
+            if wall.has_coords
+            and wall.x1 is not None
+            and wall.y1 is not None
+            and wall.x2 is not None
+            and wall.y2 is not None
             else None
         )
 
@@ -643,7 +703,7 @@ def inferir_estructura_desde_geometria(
             )
         )
 
-        # Cimiento corrido bajo la traza del muro
+        # Cimiento corrido bajo la traza del muro portante
         ancho_cimiento = round(espesor + FOUNDATION_EXTRA_WIDTH, 3)
         cimiento_vol = round(largo * ancho_cimiento * foundation_depth, 4)
         resultado.append(
@@ -666,11 +726,33 @@ def inferir_estructura_desde_geometria(
             )
         )
 
-    # ── 3) Refuerzos de dintel sobre aberturas ancladas a muros ────
+        # Capa aisladora horizontal sobre cimiento (criterio de Chandías)
+        if incluir_capa_aisladora:
+            sup_capa = round(largo * espesor, 4)
+            resultado.append(
+                AutoComponentSpec(
+                    tipo="capa_aisladora",
+                    subtipo="horizontal",
+                    cantidad=sup_capa,
+                    unidad="m2",
+                    dimensiones={
+                        "subtipo": "horizontal",
+                        "largo_m": largo,
+                        "ancho_m": espesor,
+                        "superficie_m2": sup_capa,
+                        "unidad": "m2",
+                        "muro_id": wall.id,
+                        "posicion_canvas": pos_segmento,
+                        "item_codigo_referencia": "5.01",
+                    },
+                )
+            )
+
+    # ── 3) Refuerzos de dintel sobre aberturas en muros portantes ──
     for opening in openings:
         if not opening.muro_id or opening.ancho <= 0:
             continue
-        wall = walls_by_id.get(opening.muro_id)
+        wall = structural_by_id.get(opening.muro_id)
         if wall is None or wall.largo <= 1e-4:
             continue
         largo_dintel = round(min(wall.largo, opening.ancho + LINTEL_SUPPORT_TOTAL), 3)
@@ -678,7 +760,13 @@ def inferir_estructura_desde_geometria(
         dintel_vol = round(largo_dintel * espesor * beam_height, 4)
 
         pos_dintel: dict[str, float] | None = None
-        if wall.has_coords and wall.x1 is not None and wall.y1 is not None and wall.x2 is not None and wall.y2 is not None:
+        if (
+            wall.has_coords
+            and wall.x1 is not None
+            and wall.y1 is not None
+            and wall.x2 is not None
+            and wall.y2 is not None
+        ):
             ux = (wall.x2 - wall.x1) / wall.largo
             uy = (wall.y2 - wall.y1) / wall.largo
             offset = opening.offset if opening.offset is not None else wall.largo / 2.0
@@ -714,7 +802,7 @@ def inferir_estructura_desde_geometria(
             )
         )
 
-    return EstructuraInferida(componentes=resultado, tramos_largos=tramos_largos)
+    return EstructuraInferida(componentes=resultado)
 
 
 def _construir_inputs_construccion(
@@ -728,8 +816,16 @@ def _construir_inputs_construccion(
         if tipo_norm in WALL_TYPES:
             coords = _extract_wall_coords(comp.posicion_canvas)
             largo = sincronizar_largo_muro(comp.posicion_canvas, comp.largo) or 0.0
-            alto = float(comp.alto) if comp.alto is not None and comp.alto > 0 else DEFAULT_WALL_HEIGHT
-            espesor = float(comp.ancho) if comp.ancho is not None and comp.ancho > 0 else DEFAULT_WALL_THICKNESS
+            alto = (
+                float(comp.alto)
+                if comp.alto is not None and comp.alto > 0
+                else DEFAULT_WALL_HEIGHT
+            )
+            espesor = (
+                float(comp.ancho)
+                if comp.ancho is not None and comp.ancho > 0
+                else DEFAULT_WALL_THICKNESS
+            )
             walls.append(
                 WallInput(
                     id=str(comp.id),
@@ -741,6 +837,7 @@ def _construir_inputs_construccion(
                     alto=alto,
                     espesor=espesor,
                     sistema_constructivo=comp.sistema_constructivo or "mamposteria",
+                    tipo=tipo_norm,
                 )
             )
         elif tipo_norm in OPENING_TYPES:
@@ -766,28 +863,17 @@ def _construir_inputs_construccion(
 # ── 3. Evaluación de Advertencias del proyecto ─────────────────────
 def evaluar_advertencias_proyecto(
     proyecto: Proyecto,
-    tramos_largos_por_construccion: dict[str, list[tuple[str, float]]] | None = None,
 ) -> list[tuple[str, str]]:
     """Evalúa y devuelve pares (tipo, mensaje) para las advertencias del proyecto."""
     advertencias: list[tuple[str, str]] = []
-    tramos_largos_por_construccion = tramos_largos_por_construccion or {}
 
     for construccion in proyecto.construcciones:
         nombre_c = construccion.nombre
-        tramos_largos = tramos_largos_por_construccion.get(str(construccion.id), [])
-        for wall_id, span in tramos_largos:
-            advertencias.append(
-                (
-                    "vano_largo",
-                    f"[{nombre_c}] Tramo de muro libre de {span:.2f} m (> {MAX_SPAN_WARNING:.1f} m) "
-                    f"(muro {wall_id[:8]}): requiere verificación por calculista estructural.",
-                )
-            )
 
         for comp in construccion.componentes:
             tipo_norm = (comp.tipo or "").strip().lower()
 
-            # Vano excesivo en aberturas
+            # Vano excesivo en aberturas (> 5.0 m)
             if tipo_norm in OPENING_TYPES:
                 ancho_ab = comp.ancho if comp.ancho is not None else (comp.largo or 0.0)
                 if ancho_ab > MAX_SPAN_WARNING:
@@ -798,6 +884,23 @@ def evaluar_advertencias_proyecto(
                             f"de {MAX_SPAN_WARNING:.1f} m: requiere verificación por calculista estructural.",
                         )
                     )
+
+            # Luz libre excesiva en losas/techos/cubiertas (lado menor > 5.0 m)
+            if tipo_norm in SLAB_ROOF_TYPES:
+                pos = comp.posicion_canvas if isinstance(comp.posicion_canvas, dict) else {}
+                ancho_sup = comp.ancho if comp.ancho is not None else _as_float(pos.get("ancho"))
+                largo_sup = comp.largo if comp.largo is not None else _as_float(pos.get("largo"))
+                if ancho_sup is not None and largo_sup is not None:
+                    luz_libre = min(float(ancho_sup), float(largo_sup))
+                    if luz_libre > MAX_SPAN_WARNING:
+                        advertencias.append(
+                            (
+                                "vano_largo",
+                                f"[{nombre_c}] Superficie '{comp.tipo}' con luz libre menor de "
+                                f"{luz_libre:.2f} m (> {MAX_SPAN_WARNING:.1f} m): requiere verificación "
+                                "por calculista estructural.",
+                            )
+                        )
 
             # Dimensiones atípicas en muros
             if tipo_norm in WALL_TYPES:
@@ -872,14 +975,12 @@ def recalcular_estructura_proyecto(
     )
 
     manuales_actualizados = 0
-    tramos_largos_por_construccion: dict[str, list[tuple[str, float]]] = {}
     nuevos_automaticos: list[ComponenteAutomatico] = []
 
     for construccion in construcciones_objetivo:
         manuales_actualizados += recalcular_totales_construccion(construccion)
         walls, openings = _construir_inputs_construccion(construccion)
         inferencia = inferir_estructura_desde_geometria(walls, openings)
-        tramos_largos_por_construccion[str(construccion.id)] = inferencia.tramos_largos
 
         # Idempotencia: reemplazar registros previos de la construcción
         db.query(ComponenteAutomatico).filter(
@@ -896,16 +997,6 @@ def recalcular_estructura_proyecto(
             db.add(auto)
             nuevos_automaticos.append(auto)
 
-    # Si se recalculó una sola construcción, evaluar tramos largos de las demás sin mutarlas
-    if construccion_id is not None:
-        for otra in proyecto.construcciones:
-            if otra.id == construccion_id:
-                continue
-            walls, openings = _construir_inputs_construccion(otra)
-            tramos_largos_por_construccion[str(otra.id)] = inferir_estructura_desde_geometria(
-                walls, openings
-            ).tramos_largos
-
     db.flush()
 
     # Regenerar advertencias automáticas del proyecto
@@ -913,9 +1004,7 @@ def recalcular_estructura_proyecto(
         synchronize_session="fetch"
     )
     nuevas_advertencias: list[Advertencia] = []
-    for tipo_adv, mensaje in evaluar_advertencias_proyecto(
-        proyecto, tramos_largos_por_construccion
-    ):
+    for tipo_adv, mensaje in evaluar_advertencias_proyecto(proyecto):
         adv = Advertencia(proyecto_id=proyecto.id, tipo=tipo_adv, mensaje=mensaje)
         db.add(adv)
         nuevas_advertencias.append(adv)
@@ -930,15 +1019,18 @@ def recalcular_estructura_proyecto(
     total_vigas = 0
     total_dinteles = 0
     total_cimientos = 0
+    total_capas_aisladoras = 0
     volumen_hormigon_m3 = 0.0
     longitud_vigas_ml = 0.0
     longitud_cimientos_ml = 0.0
+    superficie_capa_aisladora_m2 = 0.0
 
     for auto in nuevos_automaticos:
         dims = auto.dimensiones or {}
         subtipo = dims.get("subtipo")
         vol = _as_float(dims.get("volumen_m3")) or 0.0
         largo_m = _as_float(dims.get("largo_m")) or 0.0
+        sup_m2 = _as_float(dims.get("superficie_m2")) or 0.0
         volumen_hormigon_m3 += vol
 
         if auto.tipo == "columna":
@@ -952,15 +1044,20 @@ def recalcular_estructura_proyecto(
         elif auto.tipo == "cimiento":
             total_cimientos += 1
             longitud_cimientos_ml += largo_m
+        elif auto.tipo == "capa_aisladora":
+            total_capas_aisladoras += 1
+            superficie_capa_aisladora_m2 += sup_m2
 
     resumen = {
         "total_columnas": total_columnas,
         "total_vigas": total_vigas,
         "total_dinteles": total_dinteles,
         "total_cimientos": total_cimientos,
+        "total_capas_aisladoras": total_capas_aisladoras,
         "volumen_hormigon_m3": round(volumen_hormigon_m3, 3),
         "longitud_vigas_ml": round(longitud_vigas_ml, 3),
         "longitud_cimientos_ml": round(longitud_cimientos_ml, 3),
+        "superficie_capa_aisladora_m2": round(superficie_capa_aisladora_m2, 3),
         "componentes_manuales_actualizados": manuales_actualizados,
     }
     return nuevos_automaticos, nuevas_advertencias, resumen

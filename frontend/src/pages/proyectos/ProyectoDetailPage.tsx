@@ -13,6 +13,7 @@ import {
   Percent,
   Plus,
   Ruler,
+  ShoppingCart,
 } from "lucide-react";
 import { ConstruccionForm } from "@/components/forms/ConstruccionForm";
 import { Badge } from "@/components/ui/badge";
@@ -114,6 +115,11 @@ export function ProyectoDetailPage() {
           <Button asChild variant="outline">
             <Link to={`/proyectos/${proyectoId}/presupuesto`}>
               <Calculator className="size-4" /> Presupuesto
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={`/proyectos/${proyectoId}/materiales`}>
+              <ShoppingCart className="size-4" /> Lista de compras
             </Link>
           </Button>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
