@@ -48,6 +48,11 @@ def actualizar_producto_corralon(
     db: Session = Depends(get_db),
     _user: Usuario = Depends(get_current_user),
 ):
+    """Actualiza el catálogo de precios de referencia del corralón.
+
+    Nota de alcance (Tesina): el catálogo es compartido a nivel de instancia;
+    los proyectos cerrados conservan su presupuesto_snapshot inmutable.
+    """
     producto = (
         db.query(ProductoCorralon)
         .filter(ProductoCorralon.id == producto_id)
@@ -58,7 +63,9 @@ def actualizar_producto_corralon(
 
     updates = data.model_dump(exclude_unset=True)
     for field, value in updates.items():
-        setattr(producto, field, value)
+        if value is None and field not in {"proveedor", "fecha_actualizacion"}:
+            continue
+        setattr(producto, field, value.strip() if isinstance(value, str) else value)
 
     if "fecha_actualizacion" not in updates and (
         "precio_presentacion" in updates or "cantidad_por_presentacion" in updates

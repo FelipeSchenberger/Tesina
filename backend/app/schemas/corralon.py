@@ -1,9 +1,12 @@
 """Schemas Pydantic para catálogo de corralón y lista de compras verificable."""
 
 from datetime import date
+from typing import Literal
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+CategoriaProducto = Literal["material", "mano_de_obra", "equipo"]
 
 
 class ProductoCorralonResponse(BaseModel):
@@ -24,13 +27,30 @@ class ProductoCorralonResponse(BaseModel):
 
 class ProductoCorralonUpdate(BaseModel):
     nombre: str | None = None
-    categoria: str | None = None
+    categoria: CategoriaProducto | None = None
     unidad_calculo: str | None = None
     presentacion_comercial: str | None = None
     cantidad_por_presentacion: float | None = Field(default=None, gt=0.0)
     precio_presentacion: float | None = Field(default=None, ge=0.0)
     proveedor: str | None = None
     fecha_actualizacion: date | None = None
+
+    @field_validator(
+        "nombre",
+        "categoria",
+        "unidad_calculo",
+        "presentacion_comercial",
+        "cantidad_por_presentacion",
+        "precio_presentacion",
+        mode="before",
+    )
+    @classmethod
+    def _reject_null_for_required_columns(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Este campo no admite null.")
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("Este campo no puede estar vacío.")
+        return value
 
 
 class DesgloseOrigenMaterial(BaseModel):

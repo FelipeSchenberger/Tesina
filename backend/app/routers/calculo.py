@@ -3,11 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models import (
     Advertencia,
+    Componente,
     ComponenteAutomatico,
     Construccion,
     Proyecto,
@@ -42,6 +43,16 @@ def _get_proyecto_usuario(
 ) -> Proyecto:
     proyecto = (
         db.query(Proyecto)
+        .options(
+            selectinload(Proyecto.factor_k),
+            selectinload(Proyecto.advertencias),
+            selectinload(Proyecto.construcciones)
+            .selectinload(Construccion.componentes)
+            .selectinload(Componente.materiales),
+            selectinload(Proyecto.construcciones).selectinload(
+                Construccion.componentes_automaticos
+            ),
+        )
         .filter(Proyecto.id == proyecto_id, Proyecto.usuario_id == user.id)
         .first()
     )

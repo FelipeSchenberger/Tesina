@@ -473,7 +473,7 @@ class ApiPresupuestoCorralonIntegrationTests(unittest.TestCase):
         self.assertEqual(cem_port["cantidad_a_comprar"], 3.0)
         self.assertTrue(cem_port["desglose_origen"][0]["es_automatico"])
 
-        # Presupuesto consolidado: las 3 columnas se agrupan en 1 sola fila con cantidad_elementos == 3
+        # Presupuesto consolidado: las 3 columnas (vértices + intermedia) se agrupan en 1 fila con descripción limpia
         r_pres = self.client.get(f"/api/proyectos/{proyecto_id}/presupuesto")
         self.assertEqual(r_pres.status_code, 200)
         all_lines = [it for rub in r_pres.json()["rubros"] for it in rub["items"]]
@@ -481,6 +481,7 @@ class ApiPresupuestoCorralonIntegrationTests(unittest.TestCase):
         self.assertEqual(len(col_lines), 1)
         self.assertEqual(col_lines[0]["cantidad_elementos"], 3)
         self.assertEqual(len(col_lines[0]["detalle_componentes"]), 3)
+        self.assertEqual(col_lines[0]["descripcion"], "Columna de H°A° (auto: columna)")
 
     def test_vano_largo_no_falsa_alarma_en_muro_largo_pero_si_en_abertura_y_losa(self):
         r_proj = self.client.post("/api/proyectos", json={"nombre": "Alertas Test"})
@@ -509,7 +510,25 @@ class ApiPresupuestoCorralonIntegrationTests(unittest.TestCase):
         adv1 = self.client.get(f"/api/proyectos/{proyecto_id}/advertencias").json()
         self.assertNotIn("vano_largo", {a["tipo"] for a in adv1})
 
-        # Agregar abertura de 5.5 m -> SÍ dispara vano_largo
+        # Losa 4.0 x 6.0 m (lado menor 4.0 <= 5.0) -> NO dispara vano_largo
+        self.client.post(
+            f"/api/proyectos/{proyecto_id}/construcciones/{cons_id}/componentes",
+            json={"tipo": "losa", "ancho": 4.0, "largo": 6.0},
+        )
+        self.client.post(f"/api/proyectos/{proyecto_id}/componentes-automaticos/recalcular")
+        adv1b = self.client.get(f"/api/proyectos/{proyecto_id}/advertencias").json()
+        self.assertNotIn("vano_largo", {a["tipo"] for a in adv1b})
+
+        # Losa 6.0 x 6.0 m (lado menor 6.0 > 5.0) -> SÍ dispara vano_largo
+        self.client.post(
+            f"/api/proyectos/{proyecto_id}/construcciones/{cons_id}/componentes",
+            json={"tipo": "losa", "ancho": 6.0, "largo": 6.0},
+        )
+        self.client.post(f"/api/proyectos/{proyecto_id}/componentes-automaticos/recalcular")
+        adv_losa = self.client.get(f"/api/proyectos/{proyecto_id}/advertencias").json()
+        self.assertIn("vano_largo", {a["tipo"] for a in adv_losa})
+
+        # Agregar abertura de 5.5 m -> también dispara vano_largo
         self.client.post(
             f"/api/proyectos/{proyecto_id}/construcciones/{cons_id}/componentes",
             json={
@@ -521,7 +540,62 @@ class ApiPresupuestoCorralonIntegrationTests(unittest.TestCase):
         )
         self.client.post(f"/api/proyectos/{proyecto_id}/componentes-automaticos/recalcular")
         adv2 = self.client.get(f"/api/proyectos/{proyecto_id}/advertencias").json()
-        self.assertIn("vano_largo", {a["tipo"] for a in adv2})
+        vano_msgs = [a["mensaje"] for a in adv2 if a["tipo"] == "vano_largo"]
+        self.assertEqual(len(vano_msgs), 2)
+
+    def test_corralon_rechaza_null_en_not_null_y_categoria_invalida_con_422(self):
+        r_null_name = self.client.put(
+            f"/api/corralon/productos/{self.prod_lad12.id}",
+            json={"nombre": None},
+        )
+        self.assertEqual(r_null_name.status_code, 422)
+
+        r_null_price = self.client.put(
+            f"/api/corralon/productos/{self.prod_lad12.id}",
+            json={"precio_presentacion": None},
+        )
+        self.assertEqual(r_null_price.status_code, 422)
+
+        r_bad_cat = self.client.put(
+            f"/api/corralon/productos/{self.prod_lad12.id}",
+            json={"categoria": "invalida"},
+        )
+        self.assertEqual(r_bad_cat.status_code, 422)
+
+        # Proveedor sí es nullable y se permite limpiar con null
+        r_ok = self.client.put(
+            f"/api/corralon/productos/{self.prod_lad12.id}",
+            json={"proveedor": None},
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertIsNone(r_ok.json()["proveedor"])
+
+    def test_advertencia_sin_precio_cuando_insumos_valen_cero(self):
+        # Poner en $0 todos los productos usados por 4.05
+        for prod in (self.prod_lad12, self.prod_cem_alb, self.prod_arena, self.prod_oficial):
+            self.client.put(
+                f"/api/corralon/productos/{prod.id}",
+                json={"precio_presentacion": 0.0},
+            )
+        pid = self.client.post("/api/proyectos", json={"nombre": "Cero"}).json()["id"]
+        cid = self.client.post(
+            f"/api/proyectos/{pid}/construcciones",
+            json={"nombre": "PB", "tipo": "vivienda"},
+        ).json()["id"]
+        self.client.post(
+            f"/api/proyectos/{pid}/construcciones/{cid}/componentes",
+            json={
+                "tipo": "pared",
+                "item_id": str(self.item_hueco_12.id),
+                "ancho": 0.15,
+                "largo": 3.0,
+                "alto": 2.8,
+                "posicion_canvas": {"x1": 0.0, "y1": 0.0, "x2": 3.0, "y2": 0.0},
+            },
+        )
+        self.client.post(f"/api/proyectos/{pid}/componentes-automaticos/recalcular")
+        advs = self.client.get(f"/api/proyectos/{pid}/advertencias").json()
+        self.assertIn("sin_precio", {a["tipo"] for a in advs})
 
     def test_actualizar_precio_corralon_afecta_abierto_pero_no_cerrado(self):
         # Proyecto A (abierto) y Proyecto B (cerrado) con el mismo muro

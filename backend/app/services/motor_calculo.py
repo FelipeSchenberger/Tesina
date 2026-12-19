@@ -934,12 +934,20 @@ def evaluar_advertencias_proyecto(
                 )
             else:
                 item: ItemPresupuesto = comp.item
-                tiene_insumos = len(item.insumos) > 0
+                tiene_insumos_con_precio = any(
+                    (
+                        ins.producto.precio_unitario_calculo
+                        if ins.producto is not None
+                        else float(ins.precio_unitario or 0.0)
+                    )
+                    > 0
+                    for ins in item.insumos
+                )
                 tiene_precio_base = (
                     item.costo_unitario_referencia is not None
                     and item.costo_unitario_referencia > 0
                 )
-                if not tiene_insumos and not tiene_precio_base:
+                if not tiene_insumos_con_precio and not tiene_precio_base:
                     advertencias.append(
                         (
                             "sin_precio",

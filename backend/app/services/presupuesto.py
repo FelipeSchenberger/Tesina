@@ -269,8 +269,22 @@ def _consolidar_items_rubro(
         grupo = grupos[clave]
         primero = grupo[0]
         cantidad_total = round(sum(it.cantidad for it in grupo), 4)
-        costo_directo_total = round(sum(it.costo_directo for it in grupo), 2)
+        mismo_unitario = all(
+            it.costo_unitario_directo == primero.costo_unitario_directo for it in grupo
+        )
+        if mismo_unitario:
+            costo_directo_total = round(cantidad_total * primero.costo_unitario_directo, 2)
+        else:
+            costo_directo_total = round(sum(it.costo_directo for it in grupo), 2)
         costo_final_total = round(costo_directo_total * k_val, 2)
+
+        # Si el grupo automático mezcla subtipos (ej. columna/vertice + columna/intermedia), usar etiqueta consolidada
+        descripciones_distintas = {it.descripcion for it in grupo}
+        if primero.es_automatico and len(descripciones_distintas) > 1:
+            base_desc = primero.descripcion.split(" (auto:")[0]
+            descripcion_final = f"{base_desc} (auto: {primero.tipo_componente})"
+        else:
+            descripcion_final = primero.descripcion
 
         # Consolidar despiece de insumos por insumo_id
         insumos_map: dict[uuid.UUID, InsumoDespieceResponse] = {}
@@ -305,7 +319,7 @@ def _consolidar_items_rubro(
                 tipo_componente=primero.tipo_componente,
                 item_id=primero.item_id,
                 codigo_item=primero.codigo_item,
-                descripcion=primero.descripcion,
+                descripcion=descripcion_final,
                 unidad=primero.unidad,
                 cantidad=cantidad_total,
                 cantidad_elementos=len(grupo),
