@@ -5,8 +5,11 @@ import type {
   ComponenteAutomaticoResponse,
   FactorKResponse,
   FactorKUpdate,
+  ListaMaterialesResponse,
   ParametrosObraFactorK,
   PresupuestoResponse,
+  ProductoCorralonResponse,
+  ProductoCorralonUpdate,
   RecalculoEstructuraResponse,
   UUID,
 } from "@/types";
@@ -69,6 +72,29 @@ export const calculoApi = {
   async cerrarProyecto(proyectoId: UUID) {
     const { data } = await api.put<CierreProyectoResponse>(
       `/api/proyectos/${proyectoId}/cerrar`,
+    );
+    return data;
+  },
+
+  async getListaMateriales(proyectoId: UUID) {
+    const { data } = await api.get<ListaMaterialesResponse>(
+      `/api/proyectos/${proyectoId}/lista-materiales`,
+    );
+    return data;
+  },
+
+  async getProductosCorralon(params?: { categoria?: string; q?: string }) {
+    const { data } = await api.get<ProductoCorralonResponse[]>(
+      "/api/corralon/productos",
+      { params },
+    );
+    return data;
+  },
+
+  async updateProductoCorralon(productoId: UUID, payload: ProductoCorralonUpdate) {
+    const { data } = await api.put<ProductoCorralonResponse>(
+      `/api/corralon/productos/${productoId}`,
+      payload,
     );
     return data;
   },

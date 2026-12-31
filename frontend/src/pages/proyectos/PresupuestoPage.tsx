@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Ruler,
   ShieldAlert,
+  ShoppingCart,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
@@ -273,6 +274,12 @@ export function PresupuestoPage() {
             <Link to={`/proyectos/${proyectoId}/computo`}>
               <ClipboardList className="size-4" />
               <span>Cómputo</span>
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/proyectos/${proyectoId}/materiales`}>
+              <ShoppingCart className="size-4" />
+              <span>Lista de Compras</span>
             </Link>
           </Button>
           <Button
@@ -621,6 +628,14 @@ export function PresupuestoPage() {
                               </span>
                             )}
                             <span className="font-medium text-stone-900">{item.descripcion}</span>
+                            {item.cantidad_elementos > 1 && (
+                              <Badge
+                                variant="secondary"
+                                className="font-mono text-[10px]"
+                              >
+                                {item.cantidad_elementos} u
+                              </Badge>
+                            )}
                             {item.es_automatico && (
                               <Badge
                                 variant="outline"

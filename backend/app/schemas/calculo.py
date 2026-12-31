@@ -32,9 +32,11 @@ class ResumenEstructuraResponse(BaseModel):
     total_vigas: int
     total_dinteles: int
     total_cimientos: int
+    total_capas_aisladoras: int = 0
     volumen_hormigon_m3: float
     longitud_vigas_ml: float
     longitud_cimientos_ml: float
+    superficie_capa_aisladora_m2: float = 0.0
     componentes_manuales_actualizados: int
 
 
@@ -58,6 +60,13 @@ class InsumoDespieceResponse(BaseModel):
     precio_congelado: bool = False
 
 
+class DetalleComponentePresupuesto(BaseModel):
+    componente_id: uuid.UUID
+    construccion_id: uuid.UUID
+    tipo_componente: str
+    cantidad: float
+
+
 class PresupuestoItemResponse(BaseModel):
     componente_id: uuid.UUID
     construccion_id: uuid.UUID
@@ -68,11 +77,13 @@ class PresupuestoItemResponse(BaseModel):
     descripcion: str
     unidad: str
     cantidad: float
+    cantidad_elementos: int = 1
     costo_unitario_directo: float
     costo_directo: float
     costo_final_con_k: float
     origen_precio: str  # "despiece_insumos" | "precio_base_item" | "sin_precio"
     insumos_despiece: list[InsumoDespieceResponse] = []
+    detalle_componentes: list[DetalleComponentePresupuesto] = []
 
 
 class PresupuestoRubroResponse(BaseModel):

@@ -8,6 +8,7 @@ import {
   Loader2,
   RefreshCw,
   ShieldAlert,
+  ShoppingCart,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -141,6 +142,13 @@ export function LiveSummaryBar({
             <Link to={`/proyectos/${proyectoId}/presupuesto`}>
               <Calculator className="size-3.5" />
               <span>Presupuesto</span>
+            </Link>
+          </Button>
+
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/proyectos/${proyectoId}/materiales`}>
+              <ShoppingCart className="size-3.5" />
+              <span>Materiales</span>
             </Link>
           </Button>
         </div>

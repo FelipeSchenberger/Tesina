@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Ruler,
   Search,
+  ShoppingCart,
   Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -165,6 +166,12 @@ export function ComputoPage() {
               <span>Ver Presupuesto</span>
             </Link>
           </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/proyectos/${proyectoId}/materiales`}>
+              <ShoppingCart className="size-4" />
+              <span>Lista de Compras</span>
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -254,6 +261,11 @@ export function ComputoPage() {
                         <td className="px-5 py-3">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-stone-900">{item.descripcion}</span>
+                            {item.cantidad_elementos > 1 && (
+                              <Badge variant="secondary" className="font-mono text-[10px]">
+                                {item.cantidad_elementos} u
+                              </Badge>
+                            )}
                             {item.es_automatico && (
                               <Badge
                                 variant="outline"

@@ -1,14 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculoApi } from "@/api/calculo";
 import { proyectoKeys } from "@/hooks/useProyectos";
-import type { FactorKUpdate, ParametrosObraFactorK, UUID } from "@/types";
+import type {
+  FactorKUpdate,
+  ParametrosObraFactorK,
+  ProductoCorralonUpdate,
+  UUID,
+} from "@/types";
 
 export const calculoKeys = {
   componentesAutomaticos: (proyectoId: UUID, construccionId?: UUID) =>
     ["proyectos", proyectoId, "componentes-automaticos", construccionId ?? "all"] as const,
   advertencias: (proyectoId: UUID) => ["proyectos", proyectoId, "advertencias"] as const,
   presupuesto: (proyectoId: UUID) => ["proyectos", proyectoId, "presupuesto"] as const,
+  listaMateriales: (proyectoId: UUID) => ["proyectos", proyectoId, "lista-materiales"] as const,
   factorK: (proyectoId: UUID) => ["proyectos", proyectoId, "factor-k"] as const,
+  corralon: (categoria?: string, q?: string) =>
+    ["corralon", "productos", categoria ?? "all", q ?? ""] as const,
 };
 
 export function useComponentesAutomaticos(proyectoId: UUID, construccionId?: UUID) {
@@ -55,6 +63,7 @@ export function useRecalcularEstructura(proyectoId: UUID, construccionId?: UUID)
       queryClient.invalidateQueries({ queryKey: ["proyectos", proyectoId, "componentes-automaticos"] });
       queryClient.invalidateQueries({ queryKey: calculoKeys.advertencias(proyectoId) });
       queryClient.invalidateQueries({ queryKey: calculoKeys.presupuesto(proyectoId) });
+      queryClient.invalidateQueries({ queryKey: calculoKeys.listaMateriales(proyectoId) });
       queryClient.invalidateQueries({ queryKey: calculoKeys.factorK(proyectoId) });
       queryClient.invalidateQueries({ queryKey: proyectoKeys.detail(proyectoId) });
       if (construccionId) {
@@ -105,8 +114,40 @@ export function useCerrarProyecto(proyectoId: UUID) {
       queryClient.invalidateQueries({ queryKey: proyectoKeys.detail(proyectoId) });
       queryClient.invalidateQueries({ queryKey: proyectoKeys.all });
       queryClient.invalidateQueries({ queryKey: calculoKeys.presupuesto(proyectoId) });
+      queryClient.invalidateQueries({ queryKey: calculoKeys.listaMateriales(proyectoId) });
       queryClient.invalidateQueries({ queryKey: calculoKeys.factorK(proyectoId) });
       queryClient.invalidateQueries({ queryKey: calculoKeys.advertencias(proyectoId) });
+    },
+  });
+}
+
+export function useListaMateriales(proyectoId: UUID) {
+  return useQuery({
+    queryKey: calculoKeys.listaMateriales(proyectoId),
+    queryFn: () => calculoApi.getListaMateriales(proyectoId),
+    enabled: Boolean(proyectoId),
+  });
+}
+
+export function useProductosCorralon(categoria?: string, q?: string) {
+  return useQuery({
+    queryKey: calculoKeys.corralon(categoria, q),
+    queryFn: () =>
+      calculoApi.getProductosCorralon({
+        categoria: categoria && categoria !== "all" ? categoria : undefined,
+        q: q?.trim() ? q.trim() : undefined,
+      }),
+  });
+}
+
+export function useUpdateProductoCorralon() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productoId, payload }: { productoId: UUID; payload: ProductoCorralonUpdate }) =>
+      calculoApi.updateProductoCorralon(productoId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["corralon", "productos"] });
+      queryClient.invalidateQueries({ queryKey: ["proyectos"] });
     },
   });
 }

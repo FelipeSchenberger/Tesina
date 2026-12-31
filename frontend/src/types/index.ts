@@ -220,9 +220,11 @@ export interface ResumenEstructuraResponse {
   total_vigas: number;
   total_dinteles: number;
   total_cimientos: number;
+  total_capas_aisladoras?: number;
   volumen_hormigon_m3: number;
   longitud_vigas_ml: number;
   longitud_cimientos_ml: number;
+  superficie_capa_aisladora_m2?: number;
   componentes_manuales_actualizados: number;
 }
 
@@ -248,6 +250,13 @@ export interface InsumoDespieceResponse {
 
 export type OrigenPrecio = "despiece_insumos" | "precio_base_item" | "sin_precio" | string;
 
+export interface DetalleComponentePresupuesto {
+  componente_id: UUID;
+  construccion_id: UUID;
+  tipo_componente: string;
+  cantidad: number;
+}
+
 export interface PresupuestoItemResponse {
   componente_id: UUID;
   construccion_id: UUID;
@@ -258,11 +267,13 @@ export interface PresupuestoItemResponse {
   descripcion: string;
   unidad: string;
   cantidad: number;
+  cantidad_elementos: number;
   costo_unitario_directo: number;
   costo_directo: number;
   costo_final_con_k: number;
   origen_precio: OrigenPrecio;
   insumos_despiece: InsumoDespieceResponse[];
+  detalle_componentes: DetalleComponentePresupuesto[];
 }
 
 export interface PresupuestoRubroResponse {
@@ -313,4 +324,69 @@ export interface CierreProyectoResponse {
   costo_directo_total: number;
   costo_total_final: number;
   fecha_cierre: string;
+}
+
+export interface ProductoCorralonResponse {
+  id: UUID;
+  codigo: string;
+  nombre: string;
+  categoria: string;
+  unidad_calculo: string;
+  presentacion_comercial: string;
+  cantidad_por_presentacion: number;
+  precio_presentacion: number;
+  precio_unitario_calculo: number;
+  proveedor: string | null;
+  fecha_actualizacion: string | null;
+}
+
+export interface ProductoCorralonUpdate {
+  nombre?: string;
+  categoria?: string;
+  unidad_calculo?: string;
+  presentacion_comercial?: string;
+  cantidad_por_presentacion?: number;
+  precio_presentacion?: number;
+  proveedor?: string | null;
+  fecha_actualizacion?: string;
+}
+
+export interface DesgloseOrigenMaterial {
+  rubro: string;
+  item_codigo: string | null;
+  descripcion_item: string;
+  es_automatico: boolean;
+  cantidad_tecnica: number;
+  unidad_calculo: string;
+}
+
+export interface ListaMaterialItemResponse {
+  producto_id: UUID | null;
+  codigo: string | null;
+  nombre: string;
+  categoria: string;
+  unidad_calculo: string;
+  cantidad_tecnica_neta: number;
+  presentacion_comercial: string;
+  cantidad_por_presentacion: number;
+  cantidad_a_comprar: number;
+  precio_presentacion: number;
+  precio_unitario_calculo: number;
+  subtotal_compra: number;
+  proveedor: string | null;
+  desglose_origen: DesgloseOrigenMaterial[];
+}
+
+export interface ListaMaterialesResponse {
+  proyecto_id: UUID;
+  proyecto_nombre: string;
+  estado: string;
+  fecha_precios: string;
+  materiales: ListaMaterialItemResponse[];
+  mano_de_obra: ListaMaterialItemResponse[];
+  equipos: ListaMaterialItemResponse[];
+  total_materiales: number;
+  total_mano_de_obra: number;
+  total_equipos: number;
+  total_general_compra: number;
 }

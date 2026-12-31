@@ -6,12 +6,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
 from app.database import Base, engine, get_db
 import app.models as models
-from app.routers import auth, calculo, componentes, construcciones, factor_k, proyectos
+from app.routers import auth, calculo, componentes, construcciones, corralon, factor_k, proyectos
 from app.schemas.catalogo import ItemPresupuestoResponse, RubroResponse
 
 settings = get_settings()
@@ -19,10 +20,25 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def _ensure_postgres_incremental_columns() -> None:
+    """Agrega columnas nuevas compatibles en bases PostgreSQL existentes sin perder datos."""
+    if engine.dialect.name != "postgresql":
+        return
+    statements = [
+        "ALTER TABLE proyecto ADD COLUMN IF NOT EXISTS presupuesto_snapshot JSON",
+        "ALTER TABLE insumo_item ADD COLUMN IF NOT EXISTS producto_id UUID REFERENCES producto_corralon(id)",
+        "CREATE INDEX IF NOT EXISTS ix_insumo_item_producto_id ON insumo_item (producto_id)",
+    ]
+    with engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Creando/verificando tablas en la base de datos...")
     Base.metadata.create_all(bind=engine)
+    _ensure_postgres_incremental_columns()
     yield
     logger.info("Cerrando la aplicación...")
 
@@ -48,6 +64,7 @@ app.include_router(factor_k.router)
 app.include_router(construcciones.router)
 app.include_router(componentes.router)
 app.include_router(calculo.router)
+app.include_router(corralon.router)
 
 
 @app.get("/api/health", tags=["Sistema"])
