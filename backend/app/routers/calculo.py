@@ -3,11 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models import (
     Advertencia,
+    Componente,
     ComponenteAutomatico,
     Construccion,
     Proyecto,
@@ -21,11 +22,15 @@ from app.schemas.calculo import (
     RecalculoEstructuraResponse,
     ResumenEstructuraResponse,
 )
+from app.schemas.corralon import ListaMaterialesResponse
 from app.services.motor_calculo import (
     nivel_advertencia,
     recalcular_estructura_proyecto,
 )
-from app.services.presupuesto import calcular_presupuesto_proyecto
+from app.services.presupuesto import (
+    calcular_lista_materiales_proyecto,
+    calcular_presupuesto_proyecto,
+)
 
 router = APIRouter(
     prefix="/api/proyectos/{proyecto_id}",
@@ -38,6 +43,16 @@ def _get_proyecto_usuario(
 ) -> Proyecto:
     proyecto = (
         db.query(Proyecto)
+        .options(
+            selectinload(Proyecto.factor_k),
+            selectinload(Proyecto.advertencias),
+            selectinload(Proyecto.construcciones)
+            .selectinload(Construccion.componentes)
+            .selectinload(Componente.materiales),
+            selectinload(Proyecto.construcciones).selectinload(
+                Construccion.componentes_automaticos
+            ),
+        )
         .filter(Proyecto.id == proyecto_id, Proyecto.usuario_id == user.id)
         .first()
     )
@@ -180,3 +195,17 @@ def obtener_presupuesto(
     )
     db.commit()
     return presupuesto
+
+
+@router.get(
+    "/lista-materiales",
+    response_model=ListaMaterialesResponse,
+    summary="Obtener lista verificable de materiales a comprar en corralón y mano de obra",
+)
+def obtener_lista_materiales(
+    proyecto_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(get_current_user),
+):
+    proyecto = _get_proyecto_usuario(proyecto_id, user, db)
+    return calcular_lista_materiales_proyecto(db=db, proyecto=proyecto)

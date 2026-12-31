@@ -1,9 +1,10 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const links = [
   { to: "/", label: "Resumen y proyectos", icon: LayoutDashboard, end: true },
+  { to: "/corralon", label: "Precios de corralón", icon: Store, end: false },
 ];
 
 export function Sidebar() {
@@ -11,11 +12,11 @@ export function Sidebar() {
     <aside className="hidden w-60 shrink-0 border-r border-stone-200/80 bg-[#fbfbf8] px-4 py-7 lg:block">
       <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-stone-400">Espacio de trabajo</p>
       <nav className="grid gap-1">
-        {links.map(({ to, label, icon: Icon }, index) => (
+        {links.map(({ to, label, icon: Icon, end }, index) => (
           <NavLink
             key={`${label}-${index}`}
             to={to}
-            end
+            end={end}
             className={({ isActive }) => cn(
               "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
               isActive ? "bg-emerald-950 text-white shadow-sm" : "text-stone-600 hover:bg-stone-100 hover:text-stone-950",

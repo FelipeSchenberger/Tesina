@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     APP_NAME: str = "Tesina - Computos y Presupuestos"
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = True
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
 
 @lru_cache

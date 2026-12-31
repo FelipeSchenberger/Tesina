@@ -29,6 +29,7 @@ export function AutoStructureLayer({
   const foundations = components.filter(
     (item) => item.tipo === "cimiento" || item.tipo === "fundacion",
   );
+  const dampProofCourses = components.filter((item) => item.tipo === "capa_aisladora");
   const beams = components.filter((item) => item.tipo === "viga");
   const columns = components.filter((item) => item.tipo === "columna");
 
@@ -55,6 +56,22 @@ export function AutoStructureLayer({
               dash={[6, 4]}
             />
           </Group>
+        );
+      })}
+
+      {/* Capa aisladora horizontal sobre cimiento */}
+      {dampProofCourses.map((item) => {
+        const points = getSegmentCoords(item.posicion_canvas);
+        if (!points) return null;
+        return (
+          <Line
+            key={item.id}
+            points={points}
+            stroke="#0d9488"
+            strokeWidth={2}
+            dash={[3, 4]}
+            opacity={0.75}
+          />
         );
       })}
 

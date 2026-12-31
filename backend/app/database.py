@@ -9,8 +9,18 @@ from app.config import get_settings
 
 settings = get_settings()
 
+
+def _normalize_database_url(url: str) -> str:
+    """Usa psycopg (v3) por defecto cuando la URL PostgreSQL omite el driver."""
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    return url
+
+
 engine = create_engine(
-    settings.DATABASE_URL,
+    _normalize_database_url(settings.DATABASE_URL),
     pool_pre_ping=True,       # verifica conexiones antes de usarlas
     pool_size=5,
     max_overflow=10,

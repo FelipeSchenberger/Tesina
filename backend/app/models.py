@@ -68,11 +68,41 @@ class ItemPresupuesto(Base):
     componentes: Mapped[list["Componente"]] = relationship("Componente", back_populates="item")
 
 
+class ProductoCorralon(Base):
+    __tablename__ = "producto_corralon"
+
+    id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    codigo: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    nombre: Mapped[str] = mapped_column(String(255))
+    categoria: Mapped[str] = mapped_column(String(50), default="material")  # material, mano_de_obra, equipo
+    unidad_calculo: Mapped[str] = mapped_column(String(50))  # kg, m3, u, m, l, h, m2
+    presentacion_comercial: Mapped[str] = mapped_column(String(100))  # Bolsa 25 kg, Barra 12 m, Unidad, m3
+    cantidad_por_presentacion: Mapped[float] = mapped_column(Float, default=1.0)
+    precio_presentacion: Mapped[float] = mapped_column(Float, default=0.0)
+    proveedor: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    fecha_actualizacion: Mapped[date | None] = mapped_column(
+        Date, nullable=True, server_default=func.current_date()
+    )
+
+    insumos_item: Mapped[list["InsumoItem"]] = relationship(
+        "InsumoItem", back_populates="producto"
+    )
+
+    @property
+    def precio_unitario_calculo(self) -> float:
+        if self.cantidad_por_presentacion and self.cantidad_por_presentacion > 0:
+            return round(float(self.precio_presentacion) / float(self.cantidad_por_presentacion), 6)
+        return 0.0
+
+
 class InsumoItem(Base):
     __tablename__ = "insumo_item"
 
     id: Mapped[uuid.UUID] = mapped_column(pgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("item_presupuesto.id"), index=True)
+    producto_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("producto_corralon.id"), index=True, nullable=True
+    )
     tipo: Mapped[str] = mapped_column(String(50))  # material, mano_de_obra, equipo
     descripcion: Mapped[str] = mapped_column(Text)
     unidad: Mapped[str] = mapped_column(String(50))
@@ -80,6 +110,9 @@ class InsumoItem(Base):
     precio_unitario: Mapped[float] = mapped_column(Float)
 
     item: Mapped["ItemPresupuesto"] = relationship("ItemPresupuesto", back_populates="insumos")
+    producto: Mapped["ProductoCorralon | None"] = relationship(
+        "ProductoCorralon", back_populates="insumos_item"
+    )
     componentes_material: Mapped[list["ComponenteMaterial"]] = relationship(
         "ComponenteMaterial", back_populates="insumo", cascade="all, delete-orphan"
     )
@@ -122,6 +155,7 @@ class Proyecto(Base):
     modalidad_financiamiento: Mapped[str] = mapped_column(String(50), default="propietario_anticipo")
     condicion_fiscal: Mapped[str] = mapped_column(String(50), default="consumidor_final")
     plazo_meses_manual: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    presupuesto_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
