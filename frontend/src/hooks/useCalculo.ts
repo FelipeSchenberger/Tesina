@@ -17,6 +17,7 @@ export const calculoKeys = {
   factorK: (proyectoId: UUID) => ["proyectos", proyectoId, "factor-k"] as const,
   corralon: (categoria?: string, q?: string) =>
     ["corralon", "productos", categoria ?? "all", q ?? ""] as const,
+  shared: (token: string) => ["proyectos", "shared", token] as const,
 };
 
 export function useComponentesAutomaticos(proyectoId: UUID, construccionId?: UUID) {
@@ -149,5 +150,25 @@ export function useUpdateProductoCorralon() {
       queryClient.invalidateQueries({ queryKey: ["corralon", "productos"] });
       queryClient.invalidateQueries({ queryKey: ["proyectos"] });
     },
+  });
+}
+
+export function useShareToken(proyectoId: UUID) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (regenerar?: boolean) => calculoApi.getOrCreateShareToken(proyectoId, Boolean(regenerar)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: proyectoKeys.detail(proyectoId) });
+      queryClient.invalidateQueries({ queryKey: proyectoKeys.all });
+    },
+  });
+}
+
+export function useSharedProyecto(token: string) {
+  return useQuery({
+    queryKey: calculoKeys.shared(token),
+    queryFn: () => calculoApi.getSharedProyecto(token),
+    enabled: Boolean(token.trim()),
+    retry: false,
   });
 }

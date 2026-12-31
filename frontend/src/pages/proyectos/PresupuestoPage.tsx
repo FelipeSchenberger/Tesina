@@ -11,6 +11,7 @@ import {
   Download,
   FileSpreadsheet,
   Info,
+  Link2,
   Loader2,
   Lock,
   Percent,
@@ -35,11 +36,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { calculoApi } from "@/api/calculo";
 import {
   useCerrarProyecto,
   usePresupuesto,
   useRecalcularEstructura,
   useResetFactorKAutomatico,
+  useShareToken,
   useUpdateFactorK,
 } from "@/hooks/useCalculo";
 import { useConstrucciones } from "@/hooks/useConstrucciones";
@@ -111,9 +114,12 @@ export function PresupuestoPage() {
   const updateFactorK = useUpdateFactorK(proyectoId);
   const resetFactorK = useResetFactorKAutomatico(proyectoId);
   const cerrarProyecto = useCerrarProyecto(proyectoId);
+  const shareTokenMutation = useShareToken(proyectoId);
 
   const [factorKOpen, setFactorKOpen] = useState(true);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [fkForm, setFkForm] = useState<FactorKFormState>({
     cioc_porcentaje: 0,
     ciop_porcentaje: 4.5,
@@ -186,6 +192,53 @@ export function PresupuestoPage() {
     try {
       await recalcularMutation.mutateAsync(undefined);
       toast.success("Estructura y presupuesto recalculados.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    }
+  }
+
+  async function handleExportExcel() {
+    if (!presupuestoQuery.data) return;
+    setExportingExcel(true);
+    try {
+      const filename = await calculoApi.downloadPresupuestoExcel(
+        proyectoId,
+        presupuestoQuery.data.proyecto_nombre,
+      );
+      toast.success(`Excel descargado: ${filename}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
+  async function handleExportPdf() {
+    if (!presupuestoQuery.data) return;
+    setExportingPdf(true);
+    try {
+      const filename = await calculoApi.downloadPresupuestoPdf(
+        proyectoId,
+        presupuestoQuery.data.proyecto_nombre,
+      );
+      toast.success(`PDF descargado: ${filename}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    try {
+      let token = projectQuery.data?.share_token ?? null;
+      if (!token) {
+        const res = await shareTokenMutation.mutateAsync(false);
+        token = res.share_token;
+      }
+      const shareUrl = `${window.location.origin}/share/${token}`;
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success("Link público copiado al portapapeles.");
     } catch (error) {
       toast.error(getApiErrorMessage(error));
     }
@@ -286,21 +339,31 @@ export function PresupuestoPage() {
             type="button"
             size="sm"
             variant="outline"
-            disabled
-            title="Próximamente (Fase 5)"
+            disabled={exportingPdf}
+            onClick={() => void handleExportPdf()}
           >
-            <Download className="size-4" />
+            {exportingPdf ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
             <span>Exportar PDF</span>
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            disabled
-            title="Próximamente (Fase 5)"
+            disabled={exportingExcel}
+            onClick={() => void handleExportExcel()}
           >
-            <FileSpreadsheet className="size-4" />
-            <span>Exportar Excel</span>
+            {exportingExcel ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
+            <span>Exportar Excel (.xlsx)</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={shareTokenMutation.isPending}
+            onClick={() => void handleCopyShareLink()}
+          >
+            {shareTokenMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
+            <span>Copiar link público</span>
           </Button>
 
           {!isClosed && (

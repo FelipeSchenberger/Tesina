@@ -1,5 +1,14 @@
 import { api } from "@/lib/axios";
-import type { FactorKResponse, FactorKUpdate, ProyectoCreate, ProyectoListResponse, ProyectoResponse, ProyectoUpdate, UUID } from "@/types";
+import type {
+  FactorKResponse,
+  FactorKUpdate,
+  ProyectoCreate,
+  ProyectoListResponse,
+  ProyectoResponse,
+  ProyectoUpdate,
+  SharedProyectoResponse,
+  UUID,
+} from "@/types";
 
 export const proyectosApi = {
   async list() {
@@ -22,7 +31,7 @@ export const proyectosApi = {
     await api.delete(`/api/proyectos/${id}`);
   },
   async getShared(token: string) {
-    const { data } = await api.get<ProyectoResponse>(`/api/proyectos/shared/${token}`);
+    const { data } = await api.get<SharedProyectoResponse>(`/api/proyectos/shared/${token}`);
     return data;
   },
   async getFactorK(id: UUID) {

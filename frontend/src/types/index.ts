@@ -390,3 +390,42 @@ export interface ListaMaterialesResponse {
   total_equipos: number;
   total_general_compra: number;
 }
+
+export interface ShareTokenResponse {
+  proyecto_id: UUID;
+  share_token: string;
+}
+
+export interface SharedConstruccionSummary {
+  id: UUID;
+  nombre: string;
+  tipo: string | null;
+}
+
+export interface SharedComputoItemResponse {
+  construccion_nombre: string;
+  es_automatico: boolean;
+  tipo: string;
+  subtipo: string | null;
+  largo: number | null;
+  ancho: number | null;
+  alto: number | null;
+  cantidad: number;
+  unidad: string;
+  codigo_item: string | null;
+  descripcion_item: string;
+}
+
+export interface SharedProyectoResponse {
+  nombre: string;
+  ubicacion: string | null;
+  estado: string;
+  modalidad_ejecucion: string;
+  fecha_precios: string;
+  updated_at: string;
+  construcciones: SharedConstruccionSummary[];
+  presupuesto: PresupuestoResponse;
+  computo: SharedComputoItemResponse[];
+  lista_materiales: ListaMaterialesResponse;
+  advertencias: AdvertenciaResponse[];
+}

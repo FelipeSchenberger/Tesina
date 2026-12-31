@@ -11,6 +11,7 @@ import pandas as pd
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.database import Base, SessionLocal, engine
+from app.main import _ensure_postgres_incremental_columns
 from app.models import (
     InsumoItem,
     ItemPresupuesto,
@@ -717,9 +718,35 @@ def main():
 
     if "--only-corralon" in sys.argv:
         Base.metadata.create_all(bind=engine)
+        _ensure_postgres_incremental_columns()
         db = SessionLocal()
         try:
             seed_productos_y_recetas(db)
+        finally:
+            db.close()
+        return
+
+    if "--if-empty" in sys.argv:
+        Base.metadata.create_all(bind=engine)
+        _ensure_postgres_incremental_columns()
+        db = SessionLocal()
+        try:
+            rubros_existentes = db.query(Rubro).count()
+            productos_existentes = db.query(ProductoCorralon).count()
+            if rubros_existentes == 0:
+                if xls_path.exists():
+                    seed_items_y_rubros(db, xls_path)
+                    seed_factor_k_y_mano_obra(db, xlsx_path)
+                    seed_productos_y_recetas(db)
+                else:
+                    print(f"Aviso: No se encuentra {xls_path}; se omite seed inicial de planilla.")
+            elif productos_existentes == 0:
+                seed_productos_y_recetas(db)
+            else:
+                print(
+                    f"Catálogo ya inicializado ({rubros_existentes} rubros, "
+                    f"{productos_existentes} productos de corralón)."
+                )
         finally:
             db.close()
         return

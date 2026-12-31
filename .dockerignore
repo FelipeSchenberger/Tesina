@@ -1,0 +1,17 @@
+.git
+.gitignore
+.atl
+.venv
+backend/.venv
+backend/.env
+backend/__pycache__
+**/__pycache__
+*.pyc
+frontend/node_modules
+frontend/dist
+frontend/.env
+frontend/tsconfig.tsbuildinfo
+pgdata
+token.txt
+backend/token.txt
+backend/package-lock.json

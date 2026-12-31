@@ -12,7 +12,16 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.database import Base, engine, get_db
 import app.models as models
-from app.routers import auth, calculo, componentes, construcciones, corralon, factor_k, proyectos
+from app.routers import (
+    auth,
+    calculo,
+    componentes,
+    construcciones,
+    corralon,
+    exportacion,
+    factor_k,
+    proyectos,
+)
 from app.schemas.catalogo import ItemPresupuestoResponse, RubroResponse
 
 settings = get_settings()
@@ -52,10 +61,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth.router)
@@ -65,6 +75,7 @@ app.include_router(construcciones.router)
 app.include_router(componentes.router)
 app.include_router(calculo.router)
 app.include_router(corralon.router)
+app.include_router(exportacion.router)
 
 
 @app.get("/api/health", tags=["Sistema"])

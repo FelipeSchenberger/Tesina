@@ -11,6 +11,7 @@ import { ComputoPage } from "@/pages/proyectos/ComputoPage";
 import { ListaMaterialesPage } from "@/pages/proyectos/ListaMaterialesPage";
 import { PresupuestoPage } from "@/pages/proyectos/PresupuestoPage";
 import { ProyectoDetailPage } from "@/pages/proyectos/ProyectoDetailPage";
+import { SharedProyectoPage } from "@/pages/share/SharedProyectoPage";
 import { Toaster } from "@/components/ui/sonner";
 
 const queryClient = new QueryClient({
@@ -25,6 +26,7 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/registro" element={<RegisterPage />} />
+        <Route path="/share/:token" element={<SharedProyectoPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />

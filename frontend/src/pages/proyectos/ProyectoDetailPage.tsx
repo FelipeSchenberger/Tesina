@@ -8,6 +8,10 @@ import {
   Calculator,
   CalendarDays,
   ClipboardList,
+  Download,
+  FileSpreadsheet,
+  Link2,
+  Loader2,
   Lock,
   MapPin,
   Percent,
@@ -27,8 +31,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { calculoApi } from "@/api/calculo";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatDate, formatNumber } from "@/lib/utils";
+import { useShareToken } from "@/hooks/useCalculo";
 import { useConstrucciones, useCrearConstruccion } from "@/hooks/useConstrucciones";
 import { useProyecto } from "@/hooks/useProyectos";
 
@@ -37,9 +43,52 @@ export function ProyectoDetailPage() {
   const proyectoId = routeId ?? "";
   const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const projectQuery = useProyecto(proyectoId);
   const constructionQuery = useConstrucciones(proyectoId);
   const createConstruction = useCrearConstruccion(proyectoId);
+  const shareTokenMutation = useShareToken(proyectoId);
+
+  async function handleExportExcel() {
+    if (!projectQuery.data) return;
+    setExportingExcel(true);
+    try {
+      const filename = await calculoApi.downloadPresupuestoExcel(proyectoId, projectQuery.data.nombre);
+      toast.success(`Excel descargado: ${filename}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
+  async function handleExportPdf() {
+    if (!projectQuery.data) return;
+    setExportingPdf(true);
+    try {
+      const filename = await calculoApi.downloadPresupuestoPdf(proyectoId, projectQuery.data.nombre);
+      toast.success(`PDF descargado: ${filename}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    try {
+      let token = projectQuery.data?.share_token ?? null;
+      if (!token) {
+        const res = await shareTokenMutation.mutateAsync(false);
+        token = res.share_token;
+      }
+      await navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
+      toast.success("Link público copiado al portapapeles.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    }
+  }
 
   async function handleCreate(input: { nombre: string; tipo?: string | null }) {
     try {
@@ -121,6 +170,33 @@ export function ProyectoDetailPage() {
             <Link to={`/proyectos/${proyectoId}/materiales`}>
               <ShoppingCart className="size-4" /> Lista de compras
             </Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={exportingExcel}
+            onClick={() => void handleExportExcel()}
+          >
+            {exportingExcel ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
+            Excel (.xlsx)
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={exportingPdf}
+            onClick={() => void handleExportPdf()}
+          >
+            {exportingPdf ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+            PDF
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={shareTokenMutation.isPending}
+            onClick={() => void handleCopyShareLink()}
+          >
+            {shareTokenMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
+            Copiar link público
           </Button>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
